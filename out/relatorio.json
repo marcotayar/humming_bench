@@ -8,6 +8,49 @@
   "curso_disco_r2": 24.34,
   "varrido_ponta_mm": 100.4
  },
+ "amostragem_folgas": {
+  "manivela_graus": [
+   0,
+   15,
+   30,
+   45,
+   60,
+   75,
+   90,
+   105,
+   120,
+   135,
+   150,
+   165,
+   180,
+   195,
+   210,
+   225,
+   240,
+   255,
+   270,
+   285,
+   300,
+   315,
+   330,
+   345
+  ],
+  "estados_locais": 24,
+  "estados_berco": 60,
+  "estados_mundo": 48,
+  "observacao": "Amostragem discreta de malhas; nao prova ausencia de colisao entre estados nem montagem fisica."
+ },
+ "montagem_mecanica": {
+  "liberada_para_lote": false,
+  "bloqueios": [
+   "Retencao axial positiva dos eixos e dos quatro MR63ZZ nao definida; pinos lisos sem ombros ou travas.",
+   "Raiz a 0,5 mm da coluna sem espacador que apoie apenas o anel interno; grampo nao retém o eixo no berco.",
+   "Confirmar medidas do cubo, N20, SG90, dobradicas e ajustes reais do cupom antes do lote.",
+   "Confirmar fixacao e folga axial das juntas M2 da compensacao; ferragens modeladas sem todas as porcas/arruelas.",
+   "Protetor da manivela e fixacao positiva dos marcadores nao modelados.",
+   "Validar suportes e orientacoes no fatiador, especialmente balancim e encaixe da raiz."
+  ]
+ },
  "folgas": [
   {
    "verificacao": "Asa x berco/motor",
@@ -230,11 +273,11 @@
   "borda_livre_a_menos20_mm": 12.9
  },
  "berco_massa": {
-  "massa_g": 48.9,
+  "massa_g": 49.0,
   "cm_x": -0.19,
-  "cm_y": -6.16,
+  "cm_y": -6.19,
   "cm_z": 9.12,
-  "torque_estatico_20graus_kgfcm": 0.0161,
+  "torque_estatico_20graus_kgfcm": 0.0162,
   "sg90_bloqueio_kgfcm": 1.8,
   "itens": [
    [
@@ -257,11 +300,11 @@
    ],
    [
     "berco",
-    11.15,
+    11.2,
     [
      0.5,
-     1.5,
-     -4.8
+     1.3,
+     -4.7
     ]
    ],
    [
@@ -523,7 +566,7 @@
     68.0,
     33.0
    ],
-   "massa_g": 11.15
+   "massa_g": 11.2
   },
   {
    "arquivo": "tampa_motor.stl",

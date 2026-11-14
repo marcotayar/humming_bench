@@ -28,6 +28,8 @@ struct Attitude {
 // Depois de um quadro invalido a busca recomeca no byte seguinte ao inicio falso, para nao perder os quadros bons que vem atras.
 class Parser {
  public:
+  // Bancada ponto a ponto: somente o autopiloto configurado (SYSID_THISMAV=1).
+  explicit Parser(uint8_t system = 1, uint8_t component = 1) : system_(system), component_(component) {}
   bool feed(uint8_t b, Attitude &out) {
     buf_[n_++] = b;
     for (;;) {
@@ -35,7 +37,7 @@ class Parser {
       while (skip < n_ && buf_[skip] != STX_V2) skip++;
       drop(skip);
       if (n_ < 4) return false;
-      if (buf_[2] > 1 || buf_[3] != 0) { drop(1); continue; }                // flags impossiveis: inicio falso
+      if (buf_[2] & ~uint8_t(1)) { drop(1); continue; }                    // incompatibilidade desconhecida; compat_flags podem ser ignorados
       const size_t need = 12u + buf_[1] + (buf_[2] ? 13u : 0u);             // +13: assinatura
       if (n_ < need) return false;
       const int r = finish(out);
@@ -56,7 +58,8 @@ class Parser {
   int finish(Attitude &out) {
     const size_t hdr = 10, len = buf_[1];
     const uint32_t id = (uint32_t)buf_[7] | ((uint32_t)buf_[8] << 8) | ((uint32_t)buf_[9] << 16);
-    if (id != MSG_ATTITUDE) return 0;
+    if (id != MSG_ATTITUDE || buf_[5] != system_ || buf_[6] != component_) return 0;
+    if (len == 0 || len > 28) return -1;                               // ATTITUDE nao tem extensoes
     uint16_t crc = 0xFFFF;
     for (size_t i = 1; i < hdr + len; i++) crc = crcAcc(crc, buf_[i]);
     crc = crcAcc(crc, CRC_ATTITUDE);
@@ -72,6 +75,7 @@ class Parser {
   uint8_t buf_[300];
   size_t n_ = 0;
   uint32_t bad_crc_ = 0;
+  uint8_t system_, component_;
 };
 
 // COMMAND_LONG com MAV_CMD_SET_MESSAGE_INTERVAL em MAVLink 2. Devolve o numero de bytes escritos em out (>= 48 bytes livres).

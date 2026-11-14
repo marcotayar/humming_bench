@@ -12,9 +12,13 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "mavlink_min.h"
+#include <math.h>
+#include <stdlib.h>
 
 // ---- ponte H: deixar definido somente o driver realmente montado ---------------------------------------------------
+#ifndef DRIVER_TB6612
 #define DRIVER_TB6612 1          // 1 = TB6612FNG (PWMA/AIN1/AIN2/STBY); 0 = DRV8833 (AIN1 em PWM, AIN2 em nivel baixo)
+#endif
 
 constexpr int PIN_RX = 16, PIN_TX = 17;
 constexpr int PIN_SERVO = 18;
@@ -28,14 +32,14 @@ constexpr float LIM_DEG = 20.0f;                 // curso util do berco
 constexpr uint32_t ATT_TIMEOUT_MS = 100;         // perda de atitude -> desliga o motor
 constexpr uint32_t SERVO_HZ = 50, MOTOR_HZ = 20000;
 constexpr int SERVO_BITS = 16, MOTOR_BITS = 8;
-constexpr int SERVO_CH = 0, MOTOR_CH = 2;        // canais 0 e 2: temporizadores diferentes no nucleo 2.x
+constexpr int SERVO_CH = 0, MOTOR_CH = 2;        // canais em temporizadores diferentes (nucleos 2.x e 3.x)
 constexpr float PULSE_MIN_US = 900.0f, PULSE_MAX_US = 2100.0f;
 constexpr uint32_t RAMP_STEP_MS = 4;             // 1 passo de PWM a cada 4 ms: 0 -> 255 em cerca de 1 s
 constexpr float ATT_RATE_HZ = 50.0f;
 
 // ---- PWM: o nucleo 3.x do ESP32 mudou a API do LEDC ----------------------------------------------------------------
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-static void pwmBegin(int pin, int, uint32_t hz, int bits) { ledcAttach(pin, hz, bits); }
+static void pwmBegin(int pin, int ch, uint32_t hz, int bits) { ledcAttachChannel(pin, hz, bits, ch); }
 static void pwmWrite(int pin, int, uint32_t duty) { ledcWrite(pin, duty); }
 #else
 static void pwmBegin(int pin, int ch, uint32_t hz, int bits) { ledcSetup(ch, hz, bits); ledcAttachPin(pin, ch); }
@@ -70,7 +74,7 @@ static void motorApply(uint8_t duty) {
 static void motorStopNow() { duty_target = 0; motorApply(0); }
 
 static void motorSet(uint8_t duty) {              // armar exige atitude valida e ausencia de falha
-  if (duty == 0) { duty_target = 0; return; }
+  if (duty == 0) { motorStopNow(); return; }
   if (fault) { Serial.println("# recusado: falha ativa, envie r"); return; }
   if (!attFresh()) { Serial.println("# recusado: sem atitude valida"); return; }
   duty_target = duty;
@@ -88,16 +92,42 @@ static void printStatus() {
                 fault, servo_neutral_us, servo_us_per_deg, servo_dir, (unsigned long)parser.badCrc());
 }
 
+static void updateServo() {
+  cmd_deg = comp_on ? constrain(-base_deg, -LIM_DEG, LIM_DEG) : 0.0f;
+  servoWriteUs(servo_neutral_us + servo_dir * cmd_deg * servo_us_per_deg);
+}
+
+static bool numberArg(const char *s, float &value) {
+  if (!*s) return false;
+  char *end;
+  value = strtof(s, &end);
+  return end != s && *end == '\0' && isfinite(value);
+}
+
 static void handleCommand(const char *s) {
-  switch (s[0]) {
-    case 'z': zero_deg += base_deg; Serial.println("# zero ajustado"); break;
-    case 'c': comp_on = s[1] != '0'; Serial.printf("# compensacao %s\n", comp_on ? "ligada" : "desligada"); break;
-    case 'm': motorSet((uint8_t)constrain(atoi(s + 1), 0, 255)); break;
-    case 's': duty_target = 0; break;
+  float value = 0;
+  const char op = s[0];
+  if (op == 'm' || op == 'n' || op == 'g') {
+    if (!numberArg(s + 1, value) ||
+        (op == 'm' && (value < 0 || value > 255 || value != floorf(value))) ||
+        (op == 'n' && (value < 1000 || value > 2000)) ||
+        (op == 'g' && (value < 2 || value > 25))) {
+      Serial.println("# comando invalido"); return;
+    }
+  } else if (op == 'c' ? (strcmp(s, "c0") && strcmp(s, "c1")) : s[1] != '\0') {
+    Serial.println("# comando invalido"); return;
+  }
+  switch (op) {
+    case 'z':
+      if (!attFresh()) { Serial.println("# recusado: sem atitude valida"); break; }
+      zero_deg += base_deg; base_deg = 0; updateServo(); Serial.println("# zero ajustado"); break;
+    case 'c': comp_on = s[1] == '1'; updateServo(); Serial.printf("# compensacao %s\n", comp_on ? "ligada" : "desligada"); break;
+    case 'm': motorSet((uint8_t)value); break;
+    case 's': motorStopNow(); break;
     case 'r': if (attFresh()) { fault = false; Serial.println("# falha limpa"); } else Serial.println("# recusado: sem atitude valida"); break;
-    case 'n': servo_neutral_us = constrain((float)atof(s + 1), 1000.0f, 2000.0f); break;
-    case 'g': servo_us_per_deg = constrain((float)atof(s + 1), 2.0f, 25.0f); break;
-    case 'd': servo_dir = -servo_dir; break;
+    case 'n': servo_neutral_us = value; updateServo(); break;
+    case 'g': servo_us_per_deg = value; updateServo(); break;
+    case 'd': servo_dir = -servo_dir; updateServo(); break;
     case 'w':
       prefs.putFloat("neutro", servo_neutral_us); prefs.putFloat("ganho", servo_us_per_deg); prefs.putFloat("sentido", servo_dir);
       Serial.println("# calibracao gravada"); break;
@@ -126,6 +156,9 @@ void setup() {
   servo_neutral_us = prefs.getFloat("neutro", servo_neutral_us);
   servo_us_per_deg = prefs.getFloat("ganho", servo_us_per_deg);
   servo_dir = prefs.getFloat("sentido", servo_dir);
+  if (!isfinite(servo_neutral_us) || servo_neutral_us < 1000 || servo_neutral_us > 2000) servo_neutral_us = 1500;
+  if (!isfinite(servo_us_per_deg) || servo_us_per_deg < 2 || servo_us_per_deg > 25) servo_us_per_deg = 10;
+  if (servo_dir != 1 && servo_dir != -1) servo_dir = 1;
   pwmBegin(PIN_SERVO, SERVO_CH, SERVO_HZ, SERVO_BITS);
   servoWriteUs(servo_neutral_us);
   Serial.println("# bancada pronta; ? mostra o estado");
@@ -133,26 +166,31 @@ void setup() {
 }
 
 void loop() {
-  static char cmd[16]; static size_t cmd_n = 0;
+  static char cmd[16]; static size_t cmd_n = 0; static bool cmd_overflow = false;
   static bool btn_prev = false; static uint32_t btn_t = 0;
-  const uint32_t now = millis();
 
   // 1. atitude: recepcao valida -> comando do berco -> pulso do servo
   mavmin::Attitude att;
-  while (Serial2.available()) {
+  // Limitar o trabalho por volta para nao adiar indefinidamente a supervisao.
+  for (unsigned budget = 512; budget && Serial2.available(); --budget) {
     if (!parser.feed((uint8_t)Serial2.read(), att)) continue;
+    if (!isfinite(att.roll) || fabsf(att.roll) > 3.141593f) {
+      motorStopNow(); fault = true; have_att = false; fault_ms = millis();
+      Serial.println("# FALHA atitude invalida; PWM desligado"); continue;
+    }
     const uint32_t t_rx = micros();
     digitalWrite(PIN_DBG_RX, HIGH);
     last_att_ms = millis(); have_att = true; att_count++;
     base_deg = att.roll * 57.29578f - zero_deg;
-    cmd_deg = comp_on ? constrain(-base_deg, -LIM_DEG, LIM_DEG) : 0.0f;
-    servoWriteUs(servo_neutral_us + servo_dir * cmd_deg * servo_us_per_deg);
+    updateServo();
     digitalWrite(PIN_DBG_CMD, HIGH);
     const uint32_t calc_us = micros() - t_rx;
     Serial.printf("%lu,%.2f,%.2f,%.1f,%u,%d,%d,%lu\n", (unsigned long)last_att_ms, base_deg, cmd_deg, pulse_us, duty_now, comp_on, fault,
                   (unsigned long)calc_us);
     digitalWrite(PIN_DBG_RX, LOW); digitalWrite(PIN_DBG_CMD, LOW);
   }
+  // Capturar DEPOIS da UART: last_att_ms pode ter avancado durante a recepcao.
+  const uint32_t now = millis();
 
   // 2. supervisao: perda de atitude desliga o PWM do motor na hora e trava ate o reinicio manual; o servo mantem o ultimo pulso
   if (!fault && have_att && now - last_att_ms > ATT_TIMEOUT_MS) {
@@ -173,11 +211,16 @@ void loop() {
   }
 
   // 5. comandos pela USB, sem bloquear
-  while (Serial.available()) {
+  for (unsigned budget = 64; budget && Serial.available(); --budget) {
     const char c = (char)Serial.read();
-    if (c == '\n' || c == '\r') { if (cmd_n) { cmd[cmd_n] = 0; handleCommand(cmd); cmd_n = 0; } }
-    else if (cmd_n < sizeof(cmd) - 1) cmd[cmd_n++] = c;
-    else cmd_n = 0;
+    if (c == '\n' || c == '\r') {
+      if (cmd_overflow) Serial.println("# comando longo descartado");
+      else if (cmd_n) { cmd[cmd_n] = 0; handleCommand(cmd); }
+      cmd_n = 0; cmd_overflow = false;
+    } else if (!cmd_overflow) {
+      if (c == '\0' || cmd_n == sizeof(cmd) - 1) cmd_overflow = true;
+      else cmd[cmd_n++] = c;
+    }
   }
 
   // 6. botao: liga/desliga o motor no ultimo PWM pedido
@@ -185,7 +228,7 @@ void loop() {
   if (btn && !btn_prev && now - btn_t > 50) {
     static uint8_t last_duty = 0;
     btn_t = now;
-    if (duty_target) { last_duty = duty_target; duty_target = 0; } else if (last_duty) motorSet(last_duty);
+    if (duty_target) { last_duty = duty_target; motorStopNow(); } else if (last_duty) motorSet(last_duty);
   }
   btn_prev = btn;
   if (led_off_ms && now >= led_off_ms) { digitalWrite(PIN_LED, LOW); led_off_ms = 0; }

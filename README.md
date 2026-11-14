@@ -4,6 +4,8 @@ Projeto eletromecânico para a disciplina **SEM0544 · Sistemas Embarcados**. O 
 
 A bancada mede quanto o plano de batimento de uma asa se afasta da horizontal quando a base é inclinada manualmente em até ±20°. A **Pixhawk 6C Mini** mede a inclinação da base, o **ESP32** calcula a compensação e o **SG90** gira o berço no sentido contrário por um paralelogramo. Um **N20** de 100 RPM aciona o quatro barras da asa sobre o próprio berço. A asa fica em pé: o bordo de ataque varre um plano horizontal de 42° e a membrana de Mylar pende na vertical.
 
+**Estado: ainda não liberado para imprimir o lote completo, montar e ligar.** Os resultados abaixo são de um modelo nominal, não de ensaio físico. Faltam retenção axial dos eixos/rolamentos, fechamento das juntas e proteção da manivela, além de conferir as peças compradas. Há também um bloqueio elétrico: cortar a alimentação do 74HCT125 enquanto o ESP32 USB mantém o sinal pode realimentar o CI pela entrada; ver [`eletrica/ligacoes.md`](eletrica/ligacoes.md). O cupom de tolerâncias pode ser a primeira impressão. Regenerar STEP/STLs, visualizador, pranchas e números após qualquer alteração no CAD.
+
 ## Arquivos principais
 
 | Caminho | O que é |
@@ -16,26 +18,45 @@ A bancada mede quanto o plano de batimento de uma asa se afasta da horizontal qu
 | [`out/relatorio.json`](out/relatorio.json) | Relatório das verificações automáticas: cinemática, folgas mínimas, batentes, massa e centro de massa |
 | [`eletrica/esquema_ligacoes.png`](eletrica/esquema_ligacoes.png), [`eletrica/ligacoes.md`](eletrica/ligacoes.md) | Esquema e tabelas de ligação (TB6612FNG e alternativa DRV8833), parâmetros da Pixhawk e passagem dos cabos |
 | [`firmware/bancada/`](firmware/bancada) | Firmware do ESP32 (`bancada.ino` e `mavlink_min.h`): MAVLink 2 a 50 Hz, compensação, rampa do N20, supervisão de 100 ms, calibração gravada na flash e registro CSV |
-| [`firmware/teste/`](firmware/teste) | Teste no computador do parser MAVLink contra o `pymavlink` |
+| [`firmware/teste/`](firmware/teste) | Regressões do controle com adaptadores de I/O para os dois drivers e teste do parser MAVLink contra `pymavlink`; não substituem ensaio de hardware |
 | [`cad/`](cad) | Modelo paramétrico em CadQuery (`bancada.py`), verificações e exportação (`build.py`), gerador do visualizador (`make_viewer.py`) e das pranchas (`render.py`) |
 | [`sim/sim.py`](sim/sim.py) | Simulação preliminar do quatro barras e da resposta do servo |
 
 ## Resumo das verificações do modelo
 
 - **Quatro barras:** curso de 67,8° a 109,8° (42,0°), ângulo de transmissão de 52° a 91°; com o disco de raio 2,0 mm o curso é de 24,3°.
-- **Folgas mínimas em todo o curso (36 ângulos da manivela × inclinações de −20° a +20°):**
+- **Folgas mínimas amostradas (não uma prova de todo o curso):** `cad/build.py` usa 24 posições da manivela a cada 15° para verificações locais; 12 posições a cada 30° × cinco inclinações do berço (−20°, −10°, 0°, +10°, +20°); e oito posições a cada 45° × três inclinações da plataforma (−20°, 0°, +20°), com compensação ligada/desligada, para o mundo fixo. Valores do relatório regenerado:
   - asa → berço e motor: 5,6 mm; asa → plataforma, torres, servo e Pixhawk: 5,8 mm; asa → chapa, suporte e escala: 10,8 mm; asa → eletrônica sobre a chapa: 41,0 mm;
   - biela de compensação → torres: 1,4 mm; berço → plataforma e torres: 1,3 mm.
 - **Batentes mecânicos:** berço em ±25,8°; plataforma em −22,5° (batente sobre a chapa) e +22,2° (dente na escala). A −20° a borda livre fica a 12,9 mm da chapa.
-- **Conjunto que o servo gira:** 48,9 g, centro de massa 9,1 mm acima do eixo; torque estático a 20° de 0,016 kgf·cm (bloqueio do SG90: 1,8 kgf·cm).
+- **Conjunto que o servo gira:** 49,0 g, centro de massa 9,1 mm acima do eixo; torque estático a 20° de 0,0162 kgf·cm (bloqueio do SG90: 1,8 kgf·cm).
 - **Vareta única de carbono Ø0,8 mm:** 288 mm por asa (715 mm para duas asas e a haste simples); flecha na ponta por peso próprio estimada em 0,35 mm.
-- **Impressão 3D:** 16 peças, 193 g de PLA estimados (60 % de preenchimento efetivo). Todas as peças apoiam em `z = 0` sem precisar de suporte nas janelas nem sob a plataforma.
+- **Impressão 3D:** os 16 STLs regenerados passaram na verificação de malha fechada, orientação consistente, volume positivo e componente único. Massa estimada: 193 g de PLA (60 % de preenchimento efetivo). Isso não garante impressão sem suporte: conferir no fatiador os balanços do balancim, das orelhas e do encaixe da raiz, furos horizontais e pontes, além de adesão e resistência entre camadas.
+- **Firmware:** regressões de controle passaram para TB6612FNG e DRV8833; parser aceitou as 400 atitudes válidas e rejeitou 40 quadros com CRC corrompido, sem perdas nem dados indevidos. Compilação para `esp32:esp32:esp32`, core 2.0.6, concluída. Não houve ensaio físico nem compilação do caminho de core 3.x.
 
 ## Antes de imprimir o lote inteiro
 
-1. **Medir o cubo flangeado real, o N20, o SG90 e as dobradiças.** As dimensões dessas peças compradas em `cad/bancada.py` (`HUB_*`, `FLANGE_*`, `N20_*`, `SG_*`) são típicas de catálogo; se o cubo comprado tiver outra flange ou outro círculo de furação, ajustar `FLANGE_D` e `FLANGE_PCD` e rodar `cad/build.py`.
-2. **Imprimir primeiro `out/stl/cupom_tolerancias.stl`.** Testar o pino Ø3 e o rolamento MR63ZZ nos furos de 2,8 a 3,3 mm e de 5,8 a 6,3 mm e ajustar `FIT` em `cad/bancada.py` se necessário.
-3. **Calibrar o servo com a biela de compensação solta** (`n`, `g`, `d` e `w` pela serial USB) antes de parafusar a biela no berço.
+1. **Medir o cubo flangeado real, o N20, o SG90 e as dobradiças.** As dimensões em `cad/bancada.py` (`HUB_*`, `FLANGE_*`, `N20_*`, `SG_*`) são nominais. Confirmar flange Ø22, círculo de furos Ø16, espessura, furos, prisioneiro, alcance do eixo D e acesso à ferramenta; ajustar o CAD antes de comprar/imprimir o conjunto definitivo. Confirmar também folha, posição dos furos e altura do eixo das dobradiças.
+2. **Conferir a Pixhawk Model A confirmada pelo usuário.** O CAD representa a **Model A atual, 54,3 × 39 × 17,5 mm**; a A antiga mede 53,3 × 39 × 16,2 mm ([Holybro](https://docs.holybro.com/autopilot/pixhawk-6c-mini/technical-specification)). Conferir dimensões reais, guias, espuma, conectores, saída e folga dos cabos; a confirmação de Model A não substitui essa medição.
+3. **Imprimir primeiro `out/stl/cupom_tolerancias.stl`.** Testar pinos Ø3 e MR63ZZ nos furos de 2,8 a 3,3 mm e alojamentos de 5,8 a 6,3 mm. `FIT` altera o alojamento Ø6,1 e a sela do motor, mas **não** altera os furos Ø3 dos semieixos/raiz nem os furos Ø3,3/Ø3,6 de passagem nas torres/coluna; ajustar cada cota conforme o ajuste requerido. O cupom tem furos verticais: não certifica os alojamentos horizontais das torres nem retenção após fluência do PLA.
+4. **Resolver as pendências de montagem abaixo e validar no fatiador.** O torque informado é estático; não comprova margem dinâmica, fadiga, aquecimento nem capacidade do SG90 com atrito, folga e asa em movimento.
+5. **Calibrar o servo com a biela de compensação solta** (`n`, `g`, `d` e `w` pela serial USB) antes de parafusar a biela no berço. A validação física deve começar sem asa e sem acionamento do N20, após fechar as pendências mecânicas e elétricas.
+
+### Rolamentos: ficam dentro da impressão?
+
+Sim: **quatro rolamentos metálicos MR63ZZ, 3 × 6 × 2,5 mm, são inseridos nos alojamentos depois de imprimir**; não são rolamentos impressos nem print-in-place.
+
+- **Torres:** um por torre, inserido pela face interna voltada para o berço, antes de prender as torres na plataforma. Rebaixo Ø6,1 × 2,5 mm; o ombro está no fundo, voltado para fora. O furo cego Ø3,3 dá passagem ao semieixo Ø3 × 20, não o prende. Os semieixos ficam prensados nominalmente nas laterais do berço; as torres são montadas por fora. Apertar os M3 por baixo exige acesso à face inferior da plataforma; inserir as porcas nas cavidades abertas dos pés antes de fechar a montagem.
+- **Raiz:** superior entre `z = 6,5` e `9 mm`, inserido por cima; inferior entre `z = −8,5` e `−6 mm`, inserido por baixo. O inferior atravessa uma entrada Ø6,1 desde a face inferior do berço (`z = −17 mm`): fica recuado **8,5 mm**, não rente à face. O ombro superior fica sob o rolamento superior; o inferior fica sobre o inferior. Ambos impedem avanço para dentro da coluna, mas não saída pelo lado de inserção.
+- Instalar fazendo força somente no **anel externo** no alojamento, com ferramenta adequada; não transmitir a força pelas esferas. Confirmar o ajuste em amostra real. Não colar anéis móveis nem contar com pressão nominal no PLA como trava axial garantida.
+
+### Pendências que impedem liberar a montagem
+
+- **Retenção axial ainda ausente:** não há tampas/ombros/travas positivos para os quatro rolamentos e eixos. O pino Ø3 × 30 é liso; o grampo prende a raiz ao pino, mas não prende esse conjunto ao berço. O topo do pino encosta no furo cego da raiz somente num sentido. A raiz começa 0,5 mm acima da coluna, sem espaçador de apoio exclusivo no anel interno: se descer, pode roçar no plástico, não formar um mancal axial correto. Definir retenção bidirecional e espaçadores após medir anéis, pinos e folgas; só então integrar dimensões, CAD e ferragens na lista. Não escolher colares genéricos que possam tocar o anel externo ou interferir no berço.
+- **Juntas M2:** a raiz agora tem entrada Ø2,3 e piloto Ø1,7 na orelha oposta para o M2 × 8 prender por rosca direta no plástico (antes ambas eram furos livres). Validar essa rosca no material impresso. As juntas da compensação ainda não têm todas as porcas/arruelas/travamento representados: o braço do berço tem furo livre Ø2,3, e a fixação no braço comprado do SG90 depende do furo real. Definir travamento com folga de giro, sem esmagar as bielas; a contagem nominal de ferragens não é instrução de montagem validada.
+- **Segurança e fixações:** falta o protetor da manivela. Os marcadores são volumes de referência sobre rebaixos/apoios, sem suporte ou fixação positiva definida. O batente inferior da plataforma é um bloco sem furação/fixação modelada; não confiar no ângulo de parada com ele solto.
+- **Base e impressão:** a chapa nominal é 250 × 200 × 15 mm. O pé da escala chega a `x = 122 mm`, além da borda da chapa em `x = 115 mm`; os dois furos agora ficam em `x = 92` e `110 mm` sobre a madeira (o segundo antes estava fora, em `118 mm`). Confirmar distância à borda, ferragens reais e fixação. As folgas de malha não verificam acesso de chave, sequência de aperto, tolerâncias FDM, cabos, ajuste de rolamentos ou resistência.
+- **Continuidade dos sólidos:** o apoio do terceiro marcador foi rebaixado 1 mm para sobrepor o braço do berço, e o dente de batente da escala agora sobrepõe o setor em 0,5 mm. Antes havia contatos apenas tangenciais/por aresta, incompatíveis com uma malha STL fechada única.
 
 ## Como regerar tudo
 

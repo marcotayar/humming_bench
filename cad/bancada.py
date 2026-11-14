@@ -96,7 +96,7 @@ LINK_Y0, LINK_Y1 = -37.3, -34.3    # biela de compensacao (y relativo ao centro 
 SERVO_Y0 = -CHEEK_Y1 + SG_HORN_FACE  # fundo do corpo do servo (y relativo)
 
 # Pixhawk 6C Mini (Holybro): 53,3 x 39 x 16,2 no modelo A antigo, 54,3 x 39 x 17,5 no A atual, 58,3 x 39 x 18,15 no B.
-# Modelado o A atual; o comprimento fica livre para -Y, entao os tres cabem. Lado comprido (seta) paralelo a dobradica.
+# Modelado o A atual (confirmado Model A pelo usuario); conferir caixa e cabos reais. Seta paralela a dobradica.
 PIX = dict(lx=39.0, ly=54.3, h=17.5, foam=3.0, x0=PLAT_X1 - 1.5 - 39.0, y1=PLAT_Y - 3.2)
 PIX["y0"] = PIX["y1"] - PIX["ly"]
 
@@ -256,15 +256,16 @@ def escala():
         cut = box(r0 - 1, r0 + depth, y0 - 1, y1 + 1, -wdt / 2, wdt / 2).val()
         cut = cut.rotate(V(0, 0, 0), V(0, 1, 0), -a).translate(V(0, 0, HINGE_Z))
         s = s.cut(W(cut))
-    # batente para cima: o ponteiro encosta neste dente pouco depois de +STOP_BASE
+    # Batente para cima; sobrepor 0,5 mm ao setor evita uniao apenas por aresta em 27 graus.
     a0, a1 = math.radians(STOP_BASE + 1.9), math.radians(27.0)
-    s = s.union(prism([(93 * math.cos(a0), y0, HINGE_Z + 93 * math.sin(a0)), (r0 * math.cos(a0), y0, HINGE_Z + r0 * math.sin(a0)),
-                       (r0 * math.cos(a1), y0, HINGE_Z + r0 * math.sin(a1)), (93 * math.cos(a1), y0, HINGE_Z + 93 * math.sin(a1))],
+    rt = r0 + 0.5
+    s = s.union(prism([(93 * math.cos(a0), y0, HINGE_Z + 93 * math.sin(a0)), (rt * math.cos(a0), y0, HINGE_Z + rt * math.sin(a0)),
+                       (rt * math.cos(a1), y0, HINGE_Z + rt * math.sin(a1)), (93 * math.cos(a1), y0, HINGE_Z + 93 * math.sin(a1))],
                       (0, y1 - y0, 0)))
     s = s.union(box(106, 112, y1, y1 + 6, 0, HINGE_Z + 20))            # coluna de reforco
     s = s.union(box(86, 122, y0, y0 + 22, 0, 4))                       # pe
     s = s.cut(box(60, 140, y0 - 5, y1 + 30, -20, 0))                   # nada abaixo da chapa
-    for x in (92, 118):
+    for x in (92, 110):                                                # ambos dentro da chapa (x <= 115)
         s = s.cut(cylz(2.2, -1, 5, x, y0 + 15))
     return s
 
@@ -415,8 +416,8 @@ def berco():
     s = s.union(box(BAR_X0, BAR_X1, CHEEK_Y0, CHEEK_Y1, BAR_Z0, BAR_Z1)).union(box(-FLOOR_HW, FLOOR_HW, CHEEK_Y0, CHEEK_Y1, 0, BAR_Z0))
     for xe, xi in ((BAR_X0, -FLOOR_HW), (BAR_X1, FLOOR_HW)):                          # maos-francesas a 45 graus
         s = s.union(prism([(xi, CHEEK_Y0, BAR_Z0), (xe, CHEEK_Y0, BAR_Z0), (xi, CHEEK_Y0, BAR_Z0 - abs(xe - xi))], (0, CHEEK_Y1 - CHEEK_Y0, 0)))
-    # apoio do terceiro marcador sobre o braco do berco
-    s = s.union(box(-6, 6, -CHEEK_Y1, -26.0, ARM_R + 4.0, ARM_R + 6.0))
+    # Apoio do marcador com 1 mm de sobreposicao ao braco circular, nao apenas tangencia em z=14.
+    s = s.union(box(-6, 6, -CHEEK_Y1, -26.0, ARM_R + 3.0, ARM_R + 6.0))
     # sela do N20 (aberta para +Y, fechada pela tampa)
     s = s.union(box(-SAD_X, SAD_X, SAD_Y0, SAD_Y1, FLOOR_Z1, SADDLE_TOP))
     s = s.cut(box(-N20_T / 2 - FIT / 2, N20_T / 2 + FIT / 2, Y_O2 - N20_W / 2 - FIT / 2, SAD_Y1 + 1, FLOOR_Z1, SADDLE_TOP + 1))
@@ -518,7 +519,9 @@ def raiz_asa():
     # grampo: orelhas para -X, fenda e parafuso M2
     s = s.union(box(-9.5, -2.0, -3.5, 3.5, ROOT_Z0 + 1.5, ROOT_Z0 + 10.5))
     s = s.cut(box(-10, 0, -0.4, 0.4, ROOT_Z0 - 1, SHAFT_Z1 + 0.5))
-    s = s.cut(cyly(1.15, -5, 5, -6.5, ROOT_Z0 + 6.0))
+    # Orelha de entrada livre; a oposta recebe rosca M2 direta no plastico.
+    s = s.cut(cyly(1.15, -5, -0.4, -6.5, ROOT_Z0 + 6.0))
+    s = s.cut(cyly(0.85, 0.4, 5, -6.5, ROOT_Z0 + 6.0))
     # balancim
     s = s.union(box(0, R_ROCKER, -3, 3, ROCK_Z0, ROCK_Z1)).union(cylz(3.0, ROCK_Z0, ROCK_Z1, R_ROCKER, 0))
     s = s.cut(cylz(1.15, ROCK_Z0 - 1, ROCK_Z1 + 1, R_ROCKER, 0))

@@ -137,6 +137,7 @@ rules = ("Regras:  1) todos os GND juntos (fonte, ESP32, Pixhawk, driver, 74HCT1
          "4) conferir a serigrafia do módulo do driver antes de energizar; os rótulos aqui são os do CI.   "
          "5) rótulos coloridos iguais = mesmo nó.")
 ax.text(0.6, 0.75, rules, fontsize=9.5, color=INK, va="center", bbox=dict(fc="#fff8e1", ec="#c9a227", pad=6))
-ax.text(10.3, 12.3, "Esquema de ligações (ponte H: TB6612FNG)", ha="center", fontsize=16, fontweight="bold", color=INK)
+ax.text(10.3, 12.3, "NÃO MONTAR: corte de +4V8 pode realimentar o 74HCT125 via GPIO18",
+        ha="center", fontsize=13, fontweight="bold", color=RED)
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "esquema_ligacoes.png")
 fig.savefig(out, dpi=120, facecolor="white", bbox_inches="tight"); print(out)

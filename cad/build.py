@@ -91,6 +91,24 @@ PSI = list(range(0, 360, 15))
 S_psi = [dict(psi=q) for q in PSI]
 S_gamma = [dict(psi=q, beta=0.0, gamma=g) for q in PSI[::2] for g in (-20, -10, 0, 10, 20)]
 S_world = [dict(psi=q, beta=be, comp=c) for q in PSI[::3] for be in (-20, 0, 20) for c in (True, False)]
+rep["amostragem_folgas"] = dict(
+    manivela_graus=PSI,
+    estados_locais=len(S_psi),
+    estados_berco=len(S_gamma),
+    estados_mundo=len(S_world),
+    observacao="Amostragem discreta de malhas; nao prova ausencia de colisao entre estados nem montagem fisica.",
+)
+rep["montagem_mecanica"] = dict(
+    liberada_para_lote=False,
+    bloqueios=[
+        "Retencao axial positiva dos eixos e dos quatro MR63ZZ nao definida; pinos lisos sem ombros ou travas.",
+        "Raiz a 0,5 mm da coluna sem espacador que apoie apenas o anel interno; grampo nao retém o eixo no berco.",
+        "Confirmar medidas do cubo, N20, SG90, dobradicas e ajustes reais do cupom antes do lote.",
+        "Confirmar fixacao e folga axial das juntas M2 da compensacao; ferragens modeladas sem todas as porcas/arruelas.",
+        "Protetor da manivela e fixacao positiva dos marcadores nao modelados.",
+        "Validar suportes e orientacoes no fatiador, especialmente balancim e encaixe da raiz.",
+    ],
+)
 checks = [
     ("Asa x berco/motor", "ASA", "BERCO", S_psi),
     ("Asa x manivela/cubo", "ASA", "MANIV", S_psi),
@@ -191,10 +209,10 @@ rows_bom = [
     ("Micromotor N20 6 V, 100 RPM, eixo D Ø3", "1", "2", "o segundo é reserva, como no documento"),
     ("Servo SG90 analógico de posição", "1", "1 a 2", "os parafusos das abas e o braço vêm com o servo"),
     ("Cubo flangeado para eixo Ø3", "1", "1", "o modelo supõe flange Ø22 com furos em Ø16: medir o comprado e ajustar FLANGE_* em cad/bancada.py"),
-    ("Rolamento MR63ZZ 3 × 6 × 2,5", "4", "6", "2 no eixo do berço, 2 na raiz, 2 reservas"),
-    ("Pino liso de aço Ø3 × 20", "2", "3", "o documento pedia 4"),
-    ("Pino liso de aço Ø3 × 30", "1", "2", "eixo da raiz"),
-    ("Parafuso M2 × 8", "8", "12", "2 na tampa do N20, 1 no grampo da raiz, 1 no braço do servo, 4 na placa ilhada"),
+    ("Rolamento MR63ZZ 3 × 6 × 2,5", "4", "6", "2 nas torres e 2 na raiz, inseridos após imprimir; retenção axial ainda não definida, não são print-in-place"),
+    ("Pino liso de aço Ø3 × 20", "2", "3", "semieixos do berço; ajuste e retenção axial pendentes, não comprar como solução já validada"),
+    ("Pino liso de aço Ø3 × 30", "1", "2", "eixo da raiz sem trava axial no modelo; definir retenção antes da compra final"),
+    ("Parafuso M2 × 8", "8", "12", "2 na tampa do N20, 1 no grampo da raiz (rosca direta na orelha oposta), 1 no braço do servo, 4 na placa ilhada"),
     ("Parafuso M2 × 12", "5", "10", "2 no disco, 1 pino da manivela, 1 pino do balancim, 1 no braço do berço"),
     ("Porca M2 comum / autotravante / arruela M2", "4 / 1 / 4", "10 / 4 / 10", "M2 × 16 não é usado"),
     ("Parafuso M3 × 10 + porca M3", "10 + 10", "15 + 15", "4 nas torres, 2 no suporte do servo, 4 nas dobradiças; M3 × 16, 20 e 25 não são usados"),
@@ -209,6 +227,7 @@ rows_bom = [
     ("Chicote JST-GH de 6 vias (TELEM1) e cabo USB-C de dados", "1 + 1", "0 se vieram na caixa", "TELEM1 tem TX/RX em 3,3 V: liga direto no ESP32; não ligar o pino de +5 V"),
 ]
 md = ["# Lista de compras mecânica (gerada por cad/build.py a partir do modelo 3D)", "",
+      "Lista nominal, não liberação de montagem: faltam definir retenção axial dos eixos/rolamentos e proteção da manivela. Conferir as pendências mecânicas no README antes da compra final.", "",
       "| Item | Usado no modelo | Comprar | Observação |", "|---|---:|---:|---|"]
 md += [f"| {a} | {u} | {c} | {o} |" for a, u, c, o in rows_bom]
 md += ["", "Eletrônica (ESP32, ponte H, 74HCT125, fonte, capacitores, comandos e fiação): quantidades da seção 1 do documento; ligações em eletrica/ligacoes.md.", "",

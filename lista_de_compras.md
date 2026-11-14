@@ -1,14 +1,16 @@
 # Lista de compras mecânica (gerada por cad/build.py a partir do modelo 3D)
 
+Lista nominal, não liberação de montagem: faltam definir retenção axial dos eixos/rolamentos e proteção da manivela. Conferir as pendências mecânicas no README antes da compra final.
+
 | Item | Usado no modelo | Comprar | Observação |
 |---|---:|---:|---|
 | Micromotor N20 6 V, 100 RPM, eixo D Ø3 | 1 | 2 | o segundo é reserva, como no documento |
 | Servo SG90 analógico de posição | 1 | 1 a 2 | os parafusos das abas e o braço vêm com o servo |
 | Cubo flangeado para eixo Ø3 | 1 | 1 | o modelo supõe flange Ø22 com furos em Ø16: medir o comprado e ajustar FLANGE_* em cad/bancada.py |
-| Rolamento MR63ZZ 3 × 6 × 2,5 | 4 | 6 | 2 no eixo do berço, 2 na raiz, 2 reservas |
-| Pino liso de aço Ø3 × 20 | 2 | 3 | o documento pedia 4 |
-| Pino liso de aço Ø3 × 30 | 1 | 2 | eixo da raiz |
-| Parafuso M2 × 8 | 8 | 12 | 2 na tampa do N20, 1 no grampo da raiz, 1 no braço do servo, 4 na placa ilhada |
+| Rolamento MR63ZZ 3 × 6 × 2,5 | 4 | 6 | 2 nas torres e 2 na raiz, inseridos após imprimir; retenção axial ainda não definida, não são print-in-place |
+| Pino liso de aço Ø3 × 20 | 2 | 3 | semieixos do berço; ajuste e retenção axial pendentes, não comprar como solução já validada |
+| Pino liso de aço Ø3 × 30 | 1 | 2 | eixo da raiz sem trava axial no modelo; definir retenção antes da compra final |
+| Parafuso M2 × 8 | 8 | 12 | 2 na tampa do N20, 1 no grampo da raiz (rosca direta na orelha oposta), 1 no braço do servo, 4 na placa ilhada |
 | Parafuso M2 × 12 | 5 | 10 | 2 no disco, 1 pino da manivela, 1 pino do balancim, 1 no braço do berço |
 | Porca M2 comum / autotravante / arruela M2 | 4 / 1 / 4 | 10 / 4 / 10 | M2 × 16 não é usado |
 | Parafuso M3 × 10 + porca M3 | 10 + 10 | 15 + 15 | 4 nas torres, 2 no suporte do servo, 4 nas dobradiças; M3 × 16, 20 e 25 não são usados |

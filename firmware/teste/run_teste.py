@@ -1,11 +1,20 @@
-"""Confere o mavlink_min.h contra o pymavlink (implementacao de referencia), sem hardware.
-Uso: ../../.venv/bin/python run_teste.py   (precisa de g++ e pymavlink)"""
+"""Confere controle real (.ino com adaptadores de I/O) e MAVLink contra pymavlink, sem hardware.
+Uso: ../../.venv/bin/python run_teste.py   (precisa de g++ e pymavlink).
+Os adaptadores nao validam temporizacao, PWM real, corrente ou movimento fisico."""
 import os, random, struct, subprocess, sys, tempfile
 from pymavlink.dialects.v20 import common as mav2
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-exe = os.path.join(tempfile.mkdtemp(), "test_mavlink")
+temp_dir = tempfile.TemporaryDirectory(prefix="humming_firmware_")
+exe = os.path.join(temp_dir.name, "test_mavlink")
 subprocess.run(["g++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-o", exe, os.path.join(HERE, "test_mavlink.cpp")], check=True)
+
+for driver in (0, 1):
+    control = exe + f"_control_{driver}"
+    subprocess.run(["g++", "-std=c++17", "-O2", "-Wall", "-Wextra",
+                    f"-DDRIVER_TB6612={driver}", "-I" + os.path.join(HERE, "host"),
+                    "-o", control, os.path.join(HERE, "test_control.cpp")], check=True)
+    subprocess.run([control], check=True)
 
 rng = random.Random(1)
 f32 = lambda x: struct.unpack("<f", struct.pack("<f", x))[0]
