@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<title>Bancada de asa batente - modelo 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #eef1f4; font: 14px/1.35 system-ui, sans-serif; color: #1c2430; }
+  canvas { display: block; }
+  #panel { position: absolute; left: 10px; top: 10px; width: 290px; background: #ffffffee; border: 1px solid #c9d0d8; border-radius: 8px; padding: 10px 12px; max-height: calc(100% - 44px); overflow: auto; }
+  #panel h1 { font-size: 15px; margin: 0 0 6px; }
+  #panel label { display: block; margin: 7px 0 2px; }
+  #panel input[type=range] { width: 100%; }
+  #panel .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  #panel button { font: inherit; padding: 3px 8px; border: 1px solid #9aa6b2; background: #f6f8fa; border-radius: 5px; cursor: pointer; }
+  #panel button:hover { background: #e3e9ef; }
+  #panel .chk { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+  #read { margin-top: 8px; padding: 6px 8px; background: #f2f5f8; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  #read b { color: #0b6b3a; }
+  .chip { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  #legend div { margin: 2px 0; font-size: 12.5px; }
+  #tip { position: absolute; pointer-events: none; background: #1c2430; color: #fff; padding: 3px 7px; border-radius: 4px; font-size: 12.5px; display: none; white-space: nowrap; }
+  #labels { position: absolute; inset: 0; pointer-events: none; }
+  .lab { position: absolute; background: #fffffff2; border: 1px solid #5a6672; border-radius: 4px; padding: 1px 6px; white-space: nowrap; font-size: var(--labsize, 14px); }
+  #title { position: absolute; left: 0; right: 0; top: 8px; text-align: center; font-size: 20px; font-weight: 600; pointer-events: none; }
+  #ov { position: absolute; inset: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="title"></div>
+<svg id="ov"></svg>
+<div id="labels"></div>
+<div id="tip"></div>
+<div id="panel">
+  <h1>Bancada de asa batente</h1>
+  <div>Arraste para girar, role para aproximar, botão direito para deslocar. Passe o mouse sobre uma peça para ver o nome.</div>
+  <label>Inclinação da base: <b id="vbeta"></b></label>
+  <input id="beta" type="range" min="-20" max="20" step="0.5" value="0">
+  <div class="chk"><input id="comp" type="checkbox" checked><span>Compensação ligada (servo mantém o berço nivelado)</span></div>
+  <label>Manivela do N20: <b id="vpsi"></b></label>
+  <input id="psi" type="range" min="0" max="360" step="1" value="0">
+  <div class="row"><button id="spin">Girar motor</button><button id="rock">Balançar base</button></div>
+  <label>Explodir peças: <b id="vexp"></b></label>
+  <input id="explode" type="range" min="0" max="1" step="0.01" value="0">
+  <div class="chk"><input id="ghost" type="checkbox"><span>Mostrar extremos do batimento</span></div>
+  <div class="chk"><input id="axes" type="checkbox" checked><span>Mostrar eixos de rotação</span></div>
+  <div class="chk"><input id="lab" type="checkbox"><span>Legendas das peças</span></div>
+  <div class="row">
+    <button data-view="iso">Geral</button><button data-view="mech">Mecanismo</button><button data-view="front">Frente</button>
+    <button data-view="top">Cima</button><button data-view="side">Lado</button>
+  </div>
+  <div id="read"></div>
+  <div id="legend" style="margin-top:8px">
+    <div><span class="chip" style="background:#3d7dca"></span>Plataforma que o operador inclina</div>
+    <div><span class="chip" style="background:#e8862e"></span>Berço que o servo mantém nivelado</div>
+    <div><span class="chip" style="background:#3aa66a"></span>Batimento: disco, biela, raiz da asa</div>
+    <div><span class="chip" style="background:#a55bd6"></span>Biela de compensação (paralelogramo)</div>
+    <div><span class="chip" style="background:#5b6b7a"></span>Suporte fixo e escala</div>
+    <div><span class="chip" style="background:#b9bec4"></span>Ferragens compradas</div>
+  </div>
+</div>
+<script>/*THREE*/</script>
+<script>/*ORBIT*/</script>
+<script>
+const MODEL = /*MODEL*/;
+const P = MODEL.params, D2R = Math.PI / 180;
+const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+const S = { beta: +(q.beta || 0), comp: q.comp !== '0', psi: +(q.psi || 0), explode: +(q.explode || 0), ghost: q.ghost === '1',
+            axes: q.axes !== '0', labels: q.labels || '', spin: false, rock: false };
+const STATIC = q.ui === '0';
+if (STATIC) document.getElementById('panel').style.display = 'none';
+if (q.title) document.getElementById('title').textContent = q.title;
+if (q.labsize) document.documentElement.style.setProperty('--labsize', q.labsize + 'px');
+
+THREE.Object3D.DefaultUp.set(0, 0, 1);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(STATIC ? 1 : Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(q.bg ? '#' + q.bg : '#eef1f4');
+document.body.insertBefore(renderer.domElement, document.body.firstChild);
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(-150, -300, 400); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.25); fill.position.set(300, 200, 150); scene.add(fill);
+
+// ---------------------------------------------------------------- malhas
+function b64(s, T) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new T(u.buffer); }
+const NODES = {}, PARTS = {};
+for (const n of ['W', 'P', 'C', 'K', 'R', 'B', 'H', 'L', 'G1', 'G2']) { const g = new THREE.Group(); g.matrixAutoUpdate = false; scene.add(g); NODES[n] = g; }
+const hide = new Set((q.hide || '').split(',').filter(Boolean));
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x1c2430, transparent: true, opacity: 0.55 });
+for (const p of MODEL.parts) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(b64(p.V, Float32Array), 3));
+  geo.setIndex(new THREE.BufferAttribute(b64(p.F, Uint32Array), 1));
+  geo.computeVertexNormals(); geo.computeBoundingBox();
+  const film = p.nome === 'membrana';
+  const mat = new THREE.MeshStandardMaterial({ color: p.cor, roughness: 0.75, metalness: p.tipo === 'comprada' && !film ? 0.25 : 0.0,
+    transparent: p.alpha < 1, opacity: p.alpha, side: film ? THREE.DoubleSide : THREE.FrontSide, depthWrite: !film });
+  const mesh = new THREE.Mesh(geo, mat); mesh.userData = p; mesh.visible = !hide.has(p.nome);
+  if (!film) mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 28), edgeMat));
+  else mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 28), new THREE.LineBasicMaterial({ color: 0x1b6fa8 })));
+  NODES[p.ref].add(mesh); PARTS[p.nome] = mesh;
+  p.center = p.ancora ? new THREE.Vector3(...p.ancora) : geo.boundingBox.getCenter(new THREE.Vector3());
+  if (p.nome === 'varetas' || film) for (const g of ['G1', 'G2']) {      // fantasmas nos extremos do batimento
+    const m2 = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: film ? 0x58a8dc : 0x444444, transparent: true, opacity: film ? 0.22 : 0.5, side: THREE.DoubleSide, depthWrite: false }));
+    NODES[g].add(m2);
+  }
+}
+
+// ---------------------------------------------------------------- eixos de rotacao e plano de batimento
+function dash(a, b, color) {
+  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]);
+  const l = new THREE.Line(g, new THREE.LineDashedMaterial({ color, dashSize: 6, gapSize: 3, depthTest: false, transparent: true, opacity: 0.9 }));
+  l.computeLineDistances(); l.renderOrder = 5; return l;
+}
+const AX = new THREE.Group(); scene.add(AX);
+const axW = dash([0, -95, P.HINGE_Z], [0, 95, P.HINGE_Z], 0xc0392b); NODES.W.add(axW);
+const axC = dash([P.XC, P.YC - 62, P.ZC], [P.XC, P.YC + 62, P.ZC], 0xc0392b); NODES.P.add(axC);
+const axM = dash([0, P.Y_O2, -22], [0, P.Y_O2, 48], 0x1565c0); NODES.C.add(axM);
+const axR = dash([0, P.Y_O4, -22], [0, P.Y_O4, 64], 0x1565c0); NODES.C.add(axR);
+const AXES = [axW, axC, axM, axR];
+
+function fourbar(psi) {
+  const a = [P.R_CRANK * Math.cos(psi * D2R), P.Y_O2 + P.R_CRANK * Math.sin(psi * D2R)], o4 = [0, P.Y_O4];
+  const dx = o4[0] - a[0], dy = o4[1] - a[1], d = Math.hypot(dx, dy), ex = [dx / d, dy / d];
+  const k = (P.L_ROD ** 2 - P.R_ROCKER ** 2 + d * d) / (2 * d), h = Math.sqrt(P.L_ROD ** 2 - k * k);
+  let b = [a[0] + ex[0] * k + ex[1] * h, a[1] + ex[1] * k - ex[0] * h];
+  if (b[0] < 0) b = [a[0] + ex[0] * k - ex[1] * h, a[1] + ex[1] * k + ex[0] * h];
+  return [a, b, Math.atan2(b[1] - o4[1], b[0] - o4[0]) / D2R];
+}
+let RHO_MIN = 1e9, RHO_MAX = -1e9;
+for (let a = 0; a < 360; a += 0.5) { const r = fourbar(a)[2]; RHO_MIN = Math.min(RHO_MIN, r); RHO_MAX = Math.max(RHO_MAX, r); }
+// arco do plano de batimento (no berco): bordo de ataque entre os extremos
+{
+  const pts = [new THREE.Vector3(0, P.Y_O4, P.LE_Z)];
+  for (let r = RHO_MIN; r <= RHO_MAX + 1e-6; r += (RHO_MAX - RHO_MIN) / 40) { const t = (r + P.THETA_W) * D2R; pts.push(new THREE.Vector3(P.WING_SPAN * Math.cos(t), P.Y_O4 + P.WING_SPAN * Math.sin(t), P.LE_Z)); }
+  pts.push(pts[0].clone());
+  const arc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x0b6b3a }));
+  arc.name = 'arc'; NODES.C.add(arc);
+  const shape = new THREE.Shape(pts.map(p => new THREE.Vector2(p.x, p.y)));
+  const fan = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0x2ecc71, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
+  fan.position.z = P.LE_Z; fan.name = 'fan'; NODES.C.add(fan);
+}
+
+const M4 = () => new THREE.Matrix4();
+const T = (x, y, z) => M4().makeTranslation(x, y, z), RY = a => M4().makeRotationY(a * D2R), RZ = a => M4().makeRotationZ(a * D2R);
+const mul = (...m) => m.reduce((a, b) => a.clone().multiply(b));
+function apply() {
+  const gamma = S.comp ? -S.beta : 0, [A, B, rho] = fourbar(S.psi);
+  const Pm = mul(T(0, 0, P.HINGE_Z), RY(-S.beta)), Cm = mul(Pm, T(P.XC, P.YC, P.ZC), RY(-gamma));
+  const pin = new THREE.Vector3(0, 0, P.ARM_R).applyMatrix4(RY(-gamma));
+  const m = { W: M4(), P: Pm, C: Cm, K: mul(Cm, T(0, P.Y_O2, 0), RZ(S.psi)), R: mul(Cm, T(0, P.Y_O4, 0), RZ(rho)),
+    B: mul(Cm, T(A[0], A[1], 0), RZ(Math.atan2(B[1] - A[1], B[0] - A[0]) / D2R)),
+    H: mul(Pm, T(P.XC + P.SERVO_DX, P.YC, P.ZC), RY(-gamma)), L: mul(Pm, T(P.XC + P.SERVO_DX + pin.x, P.YC, P.ZC + pin.z)),
+    G1: mul(Cm, T(0, P.Y_O4, 0), RZ(RHO_MIN)), G2: mul(Cm, T(0, P.Y_O4, 0), RZ(RHO_MAX)) };
+  for (const k in m) { NODES[k].matrix.copy(m[k]); NODES[k].matrixWorldNeedsUpdate = true; }
+  NODES.G1.visible = NODES.G2.visible = S.ghost;
+  NODES.C.getObjectByName('arc').visible = NODES.C.getObjectByName('fan').visible = S.ghost;
+  for (const l of AXES) l.visible = S.axes;
+  for (const n in PARTS) { const e = PARTS[n].userData.explode; PARTS[n].position.set(e[0] * S.explode, e[1] * S.explode, e[2] * S.explode); }
+  const wing = 90 - rho, el = id => document.getElementById(id);
+  el('vbeta').textContent = (S.beta > 0 ? '+' : '') + S.beta.toFixed(1) + '°';
+  el('vpsi').textContent = S.psi.toFixed(0) + '°'; el('vexp').textContent = Math.round(S.explode * 100) + '%';
+  el('read').innerHTML = `Berço em relação à plataforma: <b>${(gamma > 0 ? '+' : '') + gamma.toFixed(1)}°</b><br>` +
+    `Plano de batimento em relação à horizontal: <b>${(S.beta + gamma).toFixed(1)}°</b><br>` +
+    `Ângulo de batimento: <b>${wing.toFixed(1)}°</b> (curso ${(90 - RHO_MAX).toFixed(1)}° a ${(90 - RHO_MIN).toFixed(1)}°)`;
+}
+
+// ---------------------------------------------------------------- camera
+const VIEWS = { iso: [[300, -320, 260], [5, 0, 66]], mech: [[175, -174, 175], [40, 4, 88]], front: [[10, -520, 75], [10, 0, 70]],
+                top: [[0.01, -0.5, 620], [0, 0, 60]], side: [[560, 0, 80], [0, 0, 70]], back: [[-250, 260, 230], [10, 0, 62]] };
+let camera, controls;
+function setView(name) {
+  const v = VIEWS[name] || VIEWS.iso;
+  camera.position.set(...v[0]); controls.target.set(...v[1]); controls.update();
+}
+const ORTHO = { front: [[0, -1, 0], [0, 0, 1]], back: [[0, 1, 0], [0, 0, 1]], top: [[0, 0, 1], [0, 1, 0]], side: [[1, 0, 0], [0, 0, 1]] };
+if (q.ortho) {     // vista ortografica em escala: centro (cx,cy,cz) e largura span em mm
+  const span = +(q.span || 300), asp = innerWidth / innerHeight, [dir, up] = ORTHO[q.ortho];
+  camera = new THREE.OrthographicCamera(-span / 2, span / 2, span / asp / 2, -span / asp / 2, 1, 4000);
+  const c = new THREE.Vector3(+(q.cx || 0), +(q.cy || 0), +(q.cz || 0));
+  camera.up.set(...up); camera.position.copy(c).addScaledVector(new THREE.Vector3(...dir), 1500); camera.lookAt(c);
+} else {
+  camera = new THREE.PerspectiveCamera(+(q.fov || 30), innerWidth / innerHeight, 5, 5000);
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  if (q.cam) { const c = q.cam.split(',').map(Number); camera.position.set(c[0], c[1], c[2]); controls.target.set(c[3], c[4], c[5]); controls.update(); }
+  else setView(q.view || 'iso');
+}
+
+// ---------------------------------------------------------------- legendas com linha de chamada
+const LABSETS = {
+  geral: ['chapa', 'suporte_dobradica', 'dobradica_fixa_1', 'plataforma', 'escala', 'pixhawk', 'servo_sg90', 'torre_a', 'berco', 'n20', 'membrana', 'varetas',
+          'biela_compensacao', 'disco_manivela', 'componentes', 'marcadores_berco'],
+  mec: ['n20', 'cubo_flangeado', 'disco_manivela', 'pino_manivela', 'biela', 'pino_balancim', 'raiz_asa', 'berco', 'torre_a', 'torre_b',
+        'braco_servo', 'biela_compensacao', 'servo_sg90', 'suporte_servo', 'varetas', 'membrana', 'marcadores_berco'],
+  expl: ['n20', 'cubo_flangeado', 'disco_manivela', 'parafusos_disco', 'pino_manivela', 'biela', 'pino_raiz', 'raiz_asa', 'pino_balancim', 'rolamentos_raiz', 'berco', 'tampa_motor',
+         'torre_a', 'torre_b', 'rolamento_torre_b', 'pino_berco_b', 'pino_berco_a', 'braco_servo', 'biela_compensacao', 'servo_sg90', 'varetas', 'membrana'],
+};
+const labBox = document.getElementById('labels'), ov = document.getElementById('ov');
+let labNames = [], labEls = {};
+function setLabels(spec) {
+  labBox.innerHTML = ''; labEls = {};
+  labNames = !spec ? [] : (LABSETS[spec] || spec.split(',')).filter(n => PARTS[n] && PARTS[n].visible);
+  for (const n of labNames) { const d = document.createElement('div'); d.className = 'lab'; d.textContent = PARTS[n].userData.rotulo; labBox.appendChild(d); labEls[n] = d; }
+}
+function layoutLabels() {
+  if (!labNames.length) { ov.innerHTML = ''; return; }
+  const W = innerWidth, H = innerHeight, left = [], right = [], x0 = STATIC ? 12 : 318;
+  for (const n of labNames) {
+    const v = PARTS[n].userData.center.clone().applyMatrix4(PARTS[n].matrixWorld).project(camera);
+    const it = { n, x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, el: labEls[n] };
+    (it.x < (x0 + W) / 2 ? left : right).push(it);
+  }
+  let svg = '';
+  for (const [col, isLeft] of [[left, true], [right, false]]) {
+    col.sort((a, b) => a.y - b.y);
+    const h = col.length ? col[0].el.offsetHeight + 5 : 0, top = q.title ? 52 : 14;
+    let prev = top - h;
+    for (const it of col) { it.ly = Math.max(it.y - h / 2, prev + h); prev = it.ly; }
+    let lim = H - 10 - h;
+    for (let i = col.length - 1; i >= 0; i--) { if (col[i].ly > lim) col[i].ly = lim; lim = col[i].ly - h; }
+    for (const it of col) {
+      const w = it.el.offsetWidth, lx = isLeft ? x0 : W - 12 - w;
+      it.el.style.left = lx + 'px'; it.el.style.top = it.ly + 'px';
+      const ex = isLeft ? lx + w : lx, ey = it.ly + (h - 5) / 2;
+      svg += `<line x1="${ex}" y1="${ey}" x2="${it.x}" y2="${it.y}" stroke="#1c2430" stroke-width="1"/><circle cx="${it.x}" cy="${it.y}" r="3" fill="#1c2430"/>`;
+    }
+  }
+  ov.setAttribute('viewBox', `0 0 ${W} ${H}`); ov.innerHTML = svg;
+}
+setLabels(S.labels);
+
+// ---------------------------------------------------------------- interface
+const el = id => document.getElementById(id);
+el('beta').value = S.beta; el('psi').value = S.psi; el('explode').value = S.explode; el('comp').checked = S.comp; el('ghost').checked = S.ghost;
+el('axes').checked = S.axes; el('lab').checked = !!S.labels;
+el('beta').oninput = e => { S.beta = +e.target.value; S.rock = false; };
+el('psi').oninput = e => { S.psi = +e.target.value; S.spin = false; };
+el('explode').oninput = e => { S.explode = +e.target.value; };
+el('comp').onchange = e => { S.comp = e.target.checked; };
+el('ghost').onchange = e => { S.ghost = e.target.checked; };
+el('axes').onchange = e => { S.axes = e.target.checked; };
+el('lab').onchange = e => setLabels(e.target.checked ? (S.explode > 0.3 ? 'expl' : 'mec') : '');
+el('spin').onclick = () => { S.spin = !S.spin; };
+el('rock').onclick = () => { S.rock = !S.rock; };
+for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => controls && setView(b.dataset.view);
+function fit() {      // o tamanho da janela pode mudar depois da carga (inclusive no Chrome headless)
+  renderer.setSize(innerWidth, innerHeight);
+  const asp = innerWidth / innerHeight;
+  if (camera.isPerspectiveCamera) camera.aspect = asp;
+  else { const span = +(q.span || 300); camera.left = -span / 2; camera.right = span / 2; camera.top = span / asp / 2; camera.bottom = -span / asp / 2; }
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', fit); fit();
+const ray = new THREE.Raycaster(), tip = el('tip'); let hot = null;
+renderer.domElement.addEventListener('mousemove', e => {
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  const hit = ray.intersectObjects(Object.values(PARTS).filter(m => m.visible), false)[0];
+  if (hot) hot.material.emissive.setHex(0);
+  hot = hit ? hit.object : null;
+  if (hot) { hot.material.emissive.setHex(0x333300); tip.textContent = hot.userData.rotulo + ' (' + hot.userData.tipo + ')'; tip.style.left = e.clientX + 14 + 'px'; tip.style.top = e.clientY + 12 + 'px'; tip.style.display = 'block'; }
+  else tip.style.display = 'none';
+});
+let t0 = performance.now();
+function frame(t) {
+  const dt = Math.min(0.1, (t - t0) / 1000); t0 = t;
+  if (S.spin) { S.psi = (S.psi + 60 * dt * 6) % 360; el('psi').value = S.psi; }          // 60 RPM = 1 Hz
+  if (S.rock) { S.beta = 20 * Math.sin(t / 1000 * 2 * Math.PI * 0.2); el('beta').value = S.beta; }
+  apply(); scene.updateMatrixWorld(true); renderer.render(scene, camera); layoutLabels();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

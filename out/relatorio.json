@@ -1,0 +1,599 @@
+{
+ "cinematica": {
+  "batimento_min": 67.83,
+  "batimento_max": 109.84,
+  "curso": 42.01,
+  "transmissao_min": 51.7,
+  "transmissao_max": 91.4,
+  "curso_disco_r2": 24.34,
+  "varrido_ponta_mm": 100.4
+ },
+ "folgas": [
+  {
+   "verificacao": "Asa x berco/motor",
+   "folga_min_mm": 5.63,
+   "entre": [
+    "varetas",
+    "berco"
+   ],
+   "estado": {
+    "psi": 300
+   }
+  },
+  {
+   "verificacao": "Asa x manivela/cubo",
+   "folga_min_mm": 13.76,
+   "entre": [
+    "varetas",
+    "disco_manivela"
+   ],
+   "estado": {
+    "psi": 75
+   }
+  },
+  {
+   "verificacao": "Asa x biela de batimento",
+   "folga_min_mm": 14.26,
+   "entre": [
+    "varetas",
+    "biela"
+   ],
+   "estado": {
+    "psi": 90
+   }
+  },
+  {
+   "verificacao": "Asa x plataforma, torres, servo, Pixhawk (berco de -20 a +20)",
+   "folga_min_mm": 5.8,
+   "entre": [
+    "membrana",
+    "plataforma"
+   ],
+   "estado": {
+    "psi": 60,
+    "beta": 0.0,
+    "gamma": 20
+   }
+  },
+  {
+   "verificacao": "Asa x biela de compensacao",
+   "folga_min_mm": 36.3,
+   "entre": [
+    "varetas",
+    "ferragens_compensacao"
+   ],
+   "estado": {
+    "psi": 60,
+    "beta": 0.0,
+    "gamma": -20
+   }
+  },
+  {
+   "verificacao": "Asa x chapa, suporte e escala (base +-20, compensacao ligada e desligada)",
+   "folga_min_mm": 10.82,
+   "entre": [
+    "membrana",
+    "dobradica_fixa_2"
+   ],
+   "estado": {
+    "psi": 270,
+    "beta": -20,
+    "comp": true
+   }
+  },
+  {
+   "verificacao": "Asa x eletronica sobre a chapa (base +-20, compensacao ligada e desligada)",
+   "folga_min_mm": 40.95,
+   "entre": [
+    "membrana",
+    "componentes"
+   ],
+   "estado": {
+    "psi": 180,
+    "beta": 20,
+    "comp": false
+   }
+  },
+  {
+   "verificacao": "Biela x disco, cubo e parafusos do disco (contraporca de 1,6 + 0,2 de projeto)",
+   "folga_min_mm": 1.8,
+   "entre": [
+    "biela",
+    "disco_manivela"
+   ],
+   "estado": {
+    "psi": 0
+   }
+  },
+  {
+   "verificacao": "Biela x raiz da asa (arruela de 0,5 de projeto)",
+   "folga_min_mm": 0.5,
+   "entre": [
+    "biela",
+    "raiz_asa"
+   ],
+   "estado": {
+    "psi": 0
+   }
+  },
+  {
+   "verificacao": "Pino do balancim (cabeca/porca) x disco, cubo, berco",
+   "folga_min_mm": 13.33,
+   "entre": [
+    "pino_balancim",
+    "disco_manivela"
+   ],
+   "estado": {
+    "psi": 255
+   }
+  },
+  {
+   "verificacao": "Pino da manivela (cabeca) x raiz da asa",
+   "folga_min_mm": 19.82,
+   "entre": [
+    "pino_manivela",
+    "parafuso_grampo"
+   ],
+   "estado": {
+    "psi": 90
+   }
+  },
+  {
+   "verificacao": "Biela x berco/motor",
+   "folga_min_mm": 14.34,
+   "entre": [
+    "biela",
+    "marcadores_berco"
+   ],
+   "estado": {
+    "psi": 270
+   }
+  },
+  {
+   "verificacao": "Raiz da asa x berco (0,5 sobre a coluna, de projeto)",
+   "folga_min_mm": 0.5,
+   "entre": [
+    "raiz_asa",
+    "berco"
+   ],
+   "estado": {
+    "psi": 0
+   }
+  },
+  {
+   "verificacao": "Raiz da asa x manivela/cubo",
+   "folga_min_mm": 10.77,
+   "entre": [
+    "parafuso_grampo",
+    "disco_manivela"
+   ],
+   "estado": {
+    "psi": 75
+   }
+  },
+  {
+   "verificacao": "Manivela/cubo x berco/motor (0,5 sobre a caixa de reducao, de projeto)",
+   "folga_min_mm": 0.5,
+   "entre": [
+    "cubo_flangeado",
+    "n20"
+   ],
+   "estado": {
+    "psi": 0
+   }
+  },
+  {
+   "verificacao": "Conjunto do berco x plataforma, torres, servo (berco de -20 a +20; 1,3 nos batentes e 1,5 nas torres, de projeto)",
+   "folga_min_mm": 1.27,
+   "entre": [
+    "berco",
+    "plataforma"
+   ],
+   "estado": {
+    "psi": 0,
+    "beta": 0.0,
+    "gamma": 20
+   }
+  },
+  {
+   "verificacao": "Biela de compensacao x torres",
+   "folga_min_mm": 1.4,
+   "entre": [
+    "biela_compensacao",
+    "torre_a"
+   ],
+   "estado": {
+    "psi": 0,
+    "beta": 0.0,
+    "gamma": -20
+   }
+  },
+  {
+   "verificacao": "Tudo que inclina x chapa, suporte, escala (base +-20, comp. ligada e desligada; ponteiro a 1,5 da escala, de projeto)",
+   "folga_min_mm": 1.46,
+   "entre": [
+    "plataforma",
+    "escala"
+   ],
+   "estado": {
+    "psi": 0,
+    "beta": 20,
+    "comp": true
+   }
+  }
+ ],
+ "batentes": {
+  "berco_pos": 25.8,
+  "berco_neg": 25.8,
+  "plataforma_para_baixo": 22.5,
+  "plataforma_para_cima": 22.2,
+  "borda_livre_a_menos20_mm": 12.9
+ },
+ "berco_massa": {
+  "massa_g": 48.9,
+  "cm_x": -0.19,
+  "cm_y": -6.16,
+  "cm_z": 9.12,
+  "torque_estatico_20graus_kgfcm": 0.0161,
+  "sg90_bloqueio_kgfcm": 1.8,
+  "itens": [
+   [
+    "pino_berco_a",
+    1.11,
+    [
+     0.0,
+     -35.0,
+     0.0
+    ]
+   ],
+   [
+    "pino_berco_b",
+    1.11,
+    [
+     0.0,
+     35.0,
+     0.0
+    ]
+   ],
+   [
+    "berco",
+    11.15,
+    [
+     0.5,
+     1.5,
+     -4.8
+    ]
+   ],
+   [
+    "tampa_motor",
+    0.7,
+    [
+     0.0,
+     -7.5,
+     -4.0
+    ]
+   ],
+   [
+    "marcadores_berco",
+    1.5,
+    [
+     2.0,
+     10.3,
+     13.9
+    ]
+   ],
+   [
+    "parafusos_tampa",
+    0.75,
+    [
+     0.0,
+     -7.6,
+     -4.0
+    ]
+   ],
+   [
+    "n20",
+    10.0,
+    [
+     0.0,
+     -15.0,
+     -0.7
+    ]
+   ],
+   [
+    "rolamentos_raiz",
+    0.4,
+    [
+     0.0,
+     15.0,
+     0.2
+    ]
+   ],
+   [
+    "n20_eixo",
+    0.0,
+    [
+     -0.1,
+     -15.0,
+     15.9
+    ]
+   ],
+   [
+    "cubo_flangeado",
+    11.72,
+    [
+     -0.0,
+     -15.0,
+     19.5
+    ]
+   ],
+   [
+    "disco_manivela",
+    3.22,
+    [
+     -0.0,
+     -15.0,
+     27.2
+    ]
+   ],
+   [
+    "parafusos_disco",
+    1.22,
+    [
+     0.0,
+     -15.0,
+     24.9
+    ]
+   ],
+   [
+    "pino_manivela",
+    0.65,
+    [
+     3.4,
+     -15.0,
+     32.9
+    ]
+   ],
+   [
+    "biela",
+    0.37,
+    [
+     6.7,
+     0.5,
+     34.8
+    ]
+   ],
+   [
+    "pino_raiz",
+    1.66,
+    [
+     0.0,
+     15.0,
+     6.5
+    ]
+   ],
+   [
+    "raiz_asa",
+    1.92,
+    [
+     -1.0,
+     14.9,
+     29.7
+    ]
+   ],
+   [
+    "pino_balancim",
+    0.71,
+    [
+     10.0,
+     15.9,
+     34.7
+    ]
+   ],
+   [
+    "parafuso_grampo",
+    0.38,
+    [
+     -6.3,
+     12.5,
+     15.5
+    ]
+   ],
+   [
+    "varetas",
+    0.23,
+    [
+     -62.2,
+     10.0,
+     38.4
+    ]
+   ],
+   [
+    "membrana",
+    0.15,
+    [
+     -70.4,
+     9.4,
+     27.1
+    ]
+   ]
+  ]
+ },
+ "asa": {
+  "vareta_d": 0.8,
+  "comprimentos_mm": [
+   138.0,
+   46.5,
+   54.6,
+   49.3
+  ],
+  "por_asa_mm": 288,
+  "total_mm": 715,
+  "flecha_ponta_peso_proprio_mm": 0.35,
+  "flecha_com_d1_mm": 0.17,
+  "velocidade_ponta_1hz_m_s": 0.32,
+  "forca_aerodinamica_1hz_gf": 0.024
+ },
+ "impressao": [
+  {
+   "arquivo": "suporte_dobradica.stl",
+   "peca": "Suporte elevado das dobradiças",
+   "caixa_mm": [
+    36.0,
+    140.0,
+    47.0
+   ],
+   "massa_g": 91.96
+  },
+  {
+   "arquivo": "escala.stl",
+   "peca": "Escala 0° / ±10° / ±20°",
+   "caixa_mm": [
+    39.1,
+    98.8,
+    22.0
+   ],
+   "massa_g": 6.42
+  },
+  {
+   "arquivo": "batente_base.stl",
+   "peca": "Batente da plataforma",
+   "caixa_mm": [
+    18.0,
+    24.0,
+    8.8
+   ],
+   "massa_g": 2.82
+  },
+  {
+   "arquivo": "suporte_placa.stl",
+   "peca": "Suporte da placa ilhada",
+   "caixa_mm": [
+    70.0,
+    114.0,
+    6.0
+   ],
+   "massa_g": 2.75
+  },
+  {
+   "arquivo": "plataforma.stl",
+   "peca": "Plataforma 150 × 100 (alça, ponteiro, batentes, guias da Pixhawk)",
+   "caixa_mm": [
+    100.0,
+    156.5,
+    26.0
+   ],
+   "massa_g": 50.99
+  },
+  {
+   "arquivo": "torre_a.stl",
+   "peca": "Torre de mancal",
+   "caixa_mm": [
+    31.0,
+    11.5,
+    31.0
+   ],
+   "massa_g": 3.81
+  },
+  {
+   "arquivo": "torre_b.stl",
+   "peca": "Torre de mancal",
+   "caixa_mm": [
+    31.0,
+    11.5,
+    31.0
+   ],
+   "massa_g": 3.81
+  },
+  {
+   "arquivo": "suporte_servo.stl",
+   "peca": "Suporte do SG90",
+   "caixa_mm": [
+    36.5,
+    16.2,
+    35.0
+   ],
+   "massa_g": 4.54
+  },
+  {
+   "arquivo": "berco.stl",
+   "peca": "Berço em U (braço, sela do N20 e régua de mira)",
+   "caixa_mm": [
+    38.0,
+    68.0,
+    33.0
+   ],
+   "massa_g": 11.15
+  },
+  {
+   "arquivo": "tampa_motor.stl",
+   "peca": "Tampa da abraçadeira do N20",
+   "caixa_mm": [
+    18.0,
+    18.0,
+    3.0
+   ],
+   "massa_g": 0.7
+  },
+  {
+   "arquivo": "disco_manivela.stl",
+   "peca": "Disco de manivela r = 3,4",
+   "caixa_mm": [
+    26.0,
+    26.0,
+    9.5
+   ],
+   "massa_g": 3.22
+  },
+  {
+   "arquivo": "biela.stl",
+   "peca": "Biela de batimento 31,62",
+   "caixa_mm": [
+    37.6,
+    6.0,
+    3.0
+   ],
+   "massa_g": 0.37
+  },
+  {
+   "arquivo": "raiz_asa.stl",
+   "peca": "Raiz da asa (balancim + encaixe das varetas)",
+   "caixa_mm": [
+    27.6,
+    9.0,
+    43.5
+   ],
+   "massa_g": 1.92
+  },
+  {
+   "arquivo": "biela_compensacao.stl",
+   "peca": "Biela de compensação 40",
+   "caixa_mm": [
+    46.0,
+    6.0,
+    3.0
+   ],
+   "massa_g": 0.5
+  },
+  {
+   "arquivo": "disco_manivela_r2.stl",
+   "peca": "disco_manivela_r2",
+   "caixa_mm": [
+    26.0,
+    26.0,
+    9.5
+   ],
+   "massa_g": 3.22
+  },
+  {
+   "arquivo": "cupom_tolerancias.stl",
+   "peca": "cupom_tolerancias",
+   "caixa_mm": [
+    62.0,
+    26.0,
+    5.0
+   ],
+   "massa_g": 5.26
+  }
+ ]
+}
