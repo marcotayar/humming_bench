@@ -4,7 +4,17 @@ Projeto eletromecânico para a disciplina **SEM0544 · Sistemas Embarcados**. O 
 
 A bancada mede quanto o plano de batimento de uma asa se afasta da horizontal quando a base é inclinada manualmente em até ±20°. A **Pixhawk 6C Mini** mede a inclinação da base, o **ESP32** calcula a compensação e o **SG90** gira o berço no sentido contrário por um paralelogramo. Um **N20** de 100 RPM aciona o quatro barras da asa sobre o próprio berço. A asa fica em pé: o bordo de ataque varre um plano horizontal de 42° e a membrana de Mylar pende na vertical.
 
-**Estado: ainda não liberado para imprimir o lote completo, montar e ligar.** Os resultados abaixo são de um modelo nominal, não de ensaio físico. Faltam retenção axial dos eixos/rolamentos, fechamento das juntas e proteção da manivela, além de conferir as peças compradas. Há também um bloqueio elétrico: cortar a alimentação do 74HCT125 enquanto o ESP32 USB mantém o sinal pode realimentar o CI pela entrada; ver [`eletrica/ligacoes.md`](eletrica/ligacoes.md). O cupom de tolerâncias pode ser a primeira impressão. Regenerar STEP/STLs, visualizador, pranchas e números após qualquer alteração no CAD.
+**Estado (04/12/2026): montada e funcionando em bancada.** A compensação com o SG90 e o N20 operam juntos, com a Pixhawk. O erro angular do berço ainda não foi medido com referência externa, a retenção axial continua pendente e o curso de compensação é assimétrico (−15° a +20°).
+
+## Entrega final
+
+- [Relatório técnico](Relatorio_SEM0544.pdf), com o código-fonte nos apêndices
+- [Slides em PDF](<Sistemas Embarcados _ Bancada de asa batente — entrega final.pdf>)
+- [Diagrama elétrico da montagem](eletrica/esquema_ligacoes.png)
+
+**Montagem usada:** TB6612FNG; Pixhawk em GPIO26 (RX) e GPIO25 (TX) a 460.800 baud; SG90 direto no GPIO13, sem 74HCT125; N20 em GPIO17, 18, 5 e 21; fonte de 5 V / 2 A para motor e servo; GND comum. **Ligar o ESP32 antes da fonte e desligar a fonte antes do ESP32.** O firmware liga a compensação e o N20 sozinho, após 5 s de atitude estável.
+
+**Sequencial × FreeRTOS** (ensaio em loopback, carga de 15 ms a cada 23 ms, prazo de 5 ms): o superloop perdeu 47,8 % dos prazos e o FreeRTOS, nenhum. Medidas em [`firmware/bancada_rt/`](firmware/bancada_rt).
 
 ## Arquivos principais
 
@@ -16,13 +26,16 @@ A bancada mede quanto o plano de batimento de uma asa se afasta da horizontal qu
 | [`out/bancada.step`](out/bancada.step) | Montagem 3D completa em STEP |
 | [`out/stl/`](out/stl) | 16 arquivos STL já orientados para a mesa da impressora (incluindo o disco de raio 2,0 mm e o cupom de tolerâncias) |
 | [`out/relatorio.json`](out/relatorio.json) | Relatório das verificações automáticas: cinemática, folgas mínimas, batentes, massa e centro de massa |
-| [`eletrica/esquema_ligacoes.png`](eletrica/esquema_ligacoes.png), [`eletrica/ligacoes.md`](eletrica/ligacoes.md) | Esquema e tabelas de ligação (TB6612FNG e alternativa DRV8833), parâmetros da Pixhawk e passagem dos cabos |
+| [`eletrica/esquema_ligacoes.png`](eletrica/esquema_ligacoes.png), [`eletrica/ligacoes.md`](eletrica/ligacoes.md) | O PNG mostra a montagem final. O `ligacoes.md` descreve o projeto anterior (pinos, 74HCT125, baud) e está desatualizado |
 | [`firmware/bancada/`](firmware/bancada) | Firmware do ESP32 (`bancada.ino` e `mavlink_min.h`): MAVLink 2 a 50 Hz, compensação, rampa do N20, supervisão de 100 ms, calibração gravada na flash e registro CSV |
+| [`firmware/bancada_rt/`](firmware/bancada_rt) | Versões sequencial e FreeRTOS com instrumentação (`USE_RTOS`), script de medição, resultados e log do ensaio em bancada |
 | [`firmware/teste/`](firmware/teste) | Regressões do controle com adaptadores de I/O para os dois drivers e teste do parser MAVLink contra `pymavlink`; não substituem ensaio de hardware |
 | [`cad/`](cad) | Modelo paramétrico em CadQuery (`bancada.py`), verificações e exportação (`build.py`), gerador do visualizador (`make_viewer.py`) e das pranchas (`render.py`) |
 | [`sim/sim.py`](sim/sim.py) | Simulação preliminar do quatro barras e da resposta do servo |
 
 ## Resumo das verificações do modelo
+
+Valores do modelo nominal, não de ensaio físico.
 
 - **Quatro barras:** curso de 67,8° a 109,8° (42,0°), ângulo de transmissão de 52° a 91°; com o disco de raio 2,0 mm o curso é de 24,3°.
 - **Folgas mínimas amostradas (não uma prova de todo o curso):** `cad/build.py` usa 24 posições da manivela a cada 15° para verificações locais; 12 posições a cada 30° × cinco inclinações do berço (−20°, −10°, 0°, +10°, +20°); e oito posições a cada 45° × três inclinações da plataforma (−20°, 0°, +20°), com compensação ligada/desligada, para o mundo fixo. Valores do relatório regenerado:
@@ -32,9 +45,9 @@ A bancada mede quanto o plano de batimento de uma asa se afasta da horizontal qu
 - **Conjunto que o servo gira:** 49,0 g, centro de massa 9,1 mm acima do eixo; torque estático a 20° de 0,0162 kgf·cm (bloqueio do SG90: 1,8 kgf·cm).
 - **Vareta única de carbono Ø0,8 mm:** 288 mm por asa (715 mm para duas asas e a haste simples); flecha na ponta por peso próprio estimada em 0,35 mm.
 - **Impressão 3D:** os 16 STLs regenerados passaram na verificação de malha fechada, orientação consistente, volume positivo e componente único. Massa estimada: 193 g de PLA (60 % de preenchimento efetivo). Isso não garante impressão sem suporte: conferir no fatiador os balanços do balancim, das orelhas e do encaixe da raiz, furos horizontais e pontes, além de adesão e resistência entre camadas.
-- **Firmware:** regressões de controle passaram para TB6612FNG e DRV8833; parser aceitou as 400 atitudes válidas e rejeitou 40 quadros com CRC corrompido, sem perdas nem dados indevidos. Compilação para `esp32:esp32:esp32`, core 2.0.6, concluída. Não houve ensaio físico nem compilação do caminho de core 3.x.
+- **Firmware:** regressões de controle passaram para TB6612FNG e DRV8833; parser aceitou as 400 atitudes válidas e rejeitou 40 quadros com CRC corrompido, sem perdas nem dados indevidos. Compilação para `esp32:esp32:esp32`, core 2.0.6, concluída. Esses resultados são anteriores à montagem e à calibração em bancada.
 
-## Antes de imprimir o lote inteiro
+## Recomendações para reimprimir ou remontar
 
 1. **Medir o cubo flangeado real, o N20, o SG90 e as dobradiças.** As dimensões em `cad/bancada.py` (`HUB_*`, `FLANGE_*`, `N20_*`, `SG_*`) são nominais. Confirmar flange Ø22, círculo de furos Ø16, espessura, furos, prisioneiro, alcance do eixo D e acesso à ferramenta; ajustar o CAD antes de comprar/imprimir o conjunto definitivo. Confirmar também folha, posição dos furos e altura do eixo das dobradiças.
 2. **Conferir a Pixhawk Model A confirmada pelo usuário.** O CAD representa a **Model A atual, 54,3 × 39 × 17,5 mm**; a A antiga mede 53,3 × 39 × 16,2 mm ([Holybro](https://docs.holybro.com/autopilot/pixhawk-6c-mini/technical-specification)). Conferir dimensões reais, guias, espuma, conectores, saída e folga dos cabos; a confirmação de Model A não substitui essa medição.
@@ -50,7 +63,9 @@ Sim: **quatro rolamentos metálicos MR63ZZ, 3 × 6 × 2,5 mm, são inseridos nos
 - **Raiz:** superior entre `z = 6,5` e `9 mm`, inserido por cima; inferior entre `z = −8,5` e `−6 mm`, inserido por baixo. O inferior atravessa uma entrada Ø6,1 desde a face inferior do berço (`z = −17 mm`): fica recuado **8,5 mm**, não rente à face. O ombro superior fica sob o rolamento superior; o inferior fica sobre o inferior. Ambos impedem avanço para dentro da coluna, mas não saída pelo lado de inserção.
 - Instalar fazendo força somente no **anel externo** no alojamento, com ferramenta adequada; não transmitir a força pelas esferas. Confirmar o ajuste em amostra real. Não colar anéis móveis nem contar com pressão nominal no PLA como trava axial garantida.
 
-### Pendências que impedem liberar a montagem
+### Pendências mecânicas conhecidas
+
+Levantadas no modelo antes da montagem; não foram reavaliadas uma a uma na peça física.
 
 - **Retenção axial ainda ausente:** não há tampas/ombros/travas positivos para os quatro rolamentos e eixos. O pino Ø3 × 30 é liso; o grampo prende a raiz ao pino, mas não prende esse conjunto ao berço. O topo do pino encosta no furo cego da raiz somente num sentido. A raiz começa 0,5 mm acima da coluna, sem espaçador de apoio exclusivo no anel interno: se descer, pode roçar no plástico, não formar um mancal axial correto. Definir retenção bidirecional e espaçadores após medir anéis, pinos e folgas; só então integrar dimensões, CAD e ferragens na lista. Não escolher colares genéricos que possam tocar o anel externo ou interferir no berço.
 - **Juntas M2:** a raiz agora tem entrada Ø2,3 e piloto Ø1,7 na orelha oposta para o M2 × 8 prender por rosca direta no plástico (antes ambas eram furos livres). Validar essa rosca no material impresso. As juntas da compensação ainda não têm todas as porcas/arruelas/travamento representados: o braço do berço tem furo livre Ø2,3, e a fixação no braço comprado do SG90 depende do furo real. Definir travamento com folga de giro, sem esmagar as bielas; a contagem nominal de ferragens não é instrução de montagem validada.
@@ -72,4 +87,5 @@ Sim: **quatro rolamentos metálicos MR63ZZ, 3 × 6 × 2,5 mm, são inseridos nos
 # teste do parser MAVLink no computador e compilação do firmware para o ESP32
 .venv/bin/python firmware/teste/run_teste.py
 arduino-cli compile --fqbn esp32:esp32:esp32 --warnings all firmware/bancada
+arduino-cli compile --fqbn esp32:esp32:esp32 --warnings all firmware/bancada_rt
 ```

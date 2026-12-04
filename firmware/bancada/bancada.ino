@@ -1,5 +1,5 @@
 // Bancada de compensacao de inclinacao de uma asa batente - ESP32 DevKit WROOM-32
-// Pixhawk 6C Mini TELEM1 (57600 baud, MAVLink) -> Serial2 (GPIO16 RX, GPIO17 TX). Ligacoes: ../../eletrica/ligacoes.md
+// Pixhawk 6C Mini TELEM1 (460800 baud, MAVLink) -> Serial2 (GPIO26 RX, GPIO25 TX). Ligacoes: ../../eletrica/ligacoes.md
 //
 // Comandos pela USB (115200 baud, uma linha terminada em \n):
 //   z        zera a inclinacao com a plataforma nivelada
@@ -20,20 +20,28 @@
 #define DRIVER_TB6612 1          // 1 = TB6612FNG (PWMA/AIN1/AIN2/STBY); 0 = DRV8833 (AIN1 em PWM, AIN2 em nivel baixo)
 #endif
 
-constexpr int PIN_RX = 16, PIN_TX = 17;
-constexpr int PIN_SERVO = 18;
-constexpr int PIN_M_PWM = 25;    // TB6612: PWMA   | DRV8833: AIN1
-constexpr int PIN_M_IN1 = 26;    // TB6612: AIN1   | DRV8833: AIN2 (fica em nivel baixo)
-constexpr int PIN_M_IN2 = 23;    // TB6612: AIN2   | DRV8833: nao usado
-constexpr int PIN_M_STBY = 19;   // TB6612: STBY   | DRV8833: nao usado (nSLEEP do modulo em nivel alto)
-constexpr int PIN_BTN = 27, PIN_DBG_RX = 32, PIN_DBG_CMD = 33, PIN_LED = 2;
+constexpr int PIN_RX = 26, PIN_TX = 25;      // Pixhawk TELEM1 (lado esquerdo do ESP32): TX da Pixhawk em GPIO26, RX da Pixhawk em GPIO25
+constexpr uint32_t TELEM_BAUD = 460800;       // deve ser igual a SER_TEL1_BAUD no PX4
+constexpr int PIN_SERVO = 13;                // lado esquerdo do ESP32
+constexpr int PIN_M_PWM = 17;    // TB6612: PWMA (TX2) | DRV8833: AIN1
+constexpr int PIN_M_IN1 = 18;    // TB6612: AIN1 (D18) | DRV8833: AIN2 (fica em nivel baixo)
+constexpr int PIN_M_IN2 = 5;     // TB6612: AIN2 (D5)  | DRV8833: nao usado
+constexpr int PIN_M_STBY = 21;   // TB6612: STBY (D21) | DRV8833: nao usado (nSLEEP do modulo em nivel alto)
+constexpr int PIN_DBG_RX = 32, PIN_DBG_CMD = 33, PIN_LED = 2;
 
 constexpr float LIM_DEG = 20.0f;                 // curso util do berco
 constexpr uint32_t ATT_TIMEOUT_MS = 100;         // perda de atitude -> desliga o motor
 constexpr uint32_t SERVO_HZ = 50, MOTOR_HZ = 20000;
 constexpr int SERVO_BITS = 16, MOTOR_BITS = 8;
 constexpr int SERVO_CH = 0, MOTOR_CH = 2;        // canais em temporizadores diferentes (nucleos 2.x e 3.x)
-constexpr float PULSE_MIN_US = 900.0f, PULSE_MAX_US = 2100.0f;
+constexpr float PULSE_MIN_US = 1300.0f, PULSE_MAX_US = 1700.0f;
+#ifndef AUTO_START
+#define AUTO_START 1             // 1 = compensacao e N20 ligam sozinhos ao energizar
+#endif
+constexpr uint8_t AUTO_PWM = 160;
+constexpr uint32_t AUTO_START_MS = 5000;
+bool auto_run = true;
+constexpr float SERVO_BOOT_US = 1500.0f;        // posicao inicial do servo no reset: neutro com o braco reposicionado
 constexpr uint32_t RAMP_STEP_MS = 4;             // 1 passo de PWM a cada 4 ms: 0 -> 255 em cerca de 1 s
 constexpr float ATT_RATE_HZ = 50.0f;
 
@@ -49,9 +57,9 @@ static void pwmWrite(int, int ch, uint32_t duty) { ledcWrite(ch, duty); }
 // ---- estado ------------------------------------------------------------------------------------------------------
 Preferences prefs;
 mavmin::Parser parser;
-float servo_neutral_us = 1500.0f, servo_us_per_deg = 10.0f, servo_dir = 1.0f;   // calibrar com a biela solta
-float zero_deg = 0, base_deg = 0, cmd_deg = 0, pulse_us = 1500.0f;
-bool comp_on = true, fault = false, have_att = false;
+float servo_neutral_us = SERVO_BOOT_US, servo_us_per_deg = 10.0f, servo_dir = 1.0f;   // calibrar com a biela solta
+float zero_deg = 0, base_deg = 0, cmd_deg = 0, pulse_us = SERVO_BOOT_US;
+bool comp_on = false, fault = false, have_att = false;   // compensacao so liga com c1
 uint32_t last_att_ms = 0, fault_ms = 0, att_count = 0, att_hz = 0, rate_t0 = 0, last_req_ms = 0, led_off_ms = 0;
 uint8_t duty_target = 0, duty_now = 0, mav_seq = 0;
 uint32_t ramp_t0 = 0;
@@ -110,7 +118,7 @@ static void handleCommand(const char *s) {
   if (op == 'm' || op == 'n' || op == 'g') {
     if (!numberArg(s + 1, value) ||
         (op == 'm' && (value < 0 || value > 255 || value != floorf(value))) ||
-        (op == 'n' && (value < 1000 || value > 2000)) ||
+        (op == 'n' && (value < PULSE_MIN_US || value > PULSE_MAX_US)) ||
         (op == 'g' && (value < 2 || value > 25))) {
       Serial.println("# comando invalido"); return;
     }
@@ -122,8 +130,8 @@ static void handleCommand(const char *s) {
       if (!attFresh()) { Serial.println("# recusado: sem atitude valida"); break; }
       zero_deg += base_deg; base_deg = 0; updateServo(); Serial.println("# zero ajustado"); break;
     case 'c': comp_on = s[1] == '1'; updateServo(); Serial.printf("# compensacao %s\n", comp_on ? "ligada" : "desligada"); break;
-    case 'm': motorSet((uint8_t)value); break;
-    case 's': motorStopNow(); break;
+    case 'm': auto_run = value > 0; motorSet((uint8_t)value); break;
+    case 's': auto_run = false; motorStopNow(); break;
     case 'r': if (attFresh()) { fault = false; Serial.println("# falha limpa"); } else Serial.println("# recusado: sem atitude valida"); break;
     case 'n': servo_neutral_us = value; updateServo(); break;
     case 'g': servo_us_per_deg = value; updateServo(); break;
@@ -146,28 +154,26 @@ void setup() {
   digitalWrite(PIN_M_IN1, LOW); digitalWrite(PIN_M_IN2, LOW);
 #endif
   pwmBegin(PIN_M_PWM, MOTOR_CH, MOTOR_HZ, MOTOR_BITS); pwmWrite(PIN_M_PWM, MOTOR_CH, 0);
-  pinMode(PIN_BTN, INPUT_PULLUP);
   pinMode(PIN_DBG_RX, OUTPUT); pinMode(PIN_DBG_CMD, OUTPUT); pinMode(PIN_LED, OUTPUT);
 
   Serial.begin(115200);
   Serial2.setRxBufferSize(1024);
-  Serial2.begin(57600, SERIAL_8N1, PIN_RX, PIN_TX);
+  Serial2.begin(TELEM_BAUD, SERIAL_8N1, PIN_RX, PIN_TX);
   prefs.begin("bancada", false);
   servo_neutral_us = prefs.getFloat("neutro", servo_neutral_us);
   servo_us_per_deg = prefs.getFloat("ganho", servo_us_per_deg);
   servo_dir = prefs.getFloat("sentido", servo_dir);
-  if (!isfinite(servo_neutral_us) || servo_neutral_us < 1000 || servo_neutral_us > 2000) servo_neutral_us = 1500;
+  if (!isfinite(servo_neutral_us) || servo_neutral_us < PULSE_MIN_US || servo_neutral_us > PULSE_MAX_US) servo_neutral_us = SERVO_BOOT_US;
   if (!isfinite(servo_us_per_deg) || servo_us_per_deg < 2 || servo_us_per_deg > 25) servo_us_per_deg = 10;
   if (servo_dir != 1 && servo_dir != -1) servo_dir = 1;
   pwmBegin(PIN_SERVO, SERVO_CH, SERVO_HZ, SERVO_BITS);
-  servoWriteUs(servo_neutral_us);
+  servoWriteUs(SERVO_BOOT_US);   // fica aqui ate chegar a primeira atitude valida
   Serial.println("# bancada pronta; ? mostra o estado");
   Serial.println("t_ms,base_graus,cmd_graus,pulso_us,pwm_n20,comp,falha,calc_us");
 }
 
 void loop() {
   static char cmd[16]; static size_t cmd_n = 0; static bool cmd_overflow = false;
-  static bool btn_prev = false; static uint32_t btn_t = 0;
 
   // 1. atitude: recepcao valida -> comando do berco -> pulso do servo
   mavmin::Attitude att;
@@ -223,13 +229,19 @@ void loop() {
     }
   }
 
-  // 6. botao: liga/desliga o motor no ultimo PWM pedido
-  const bool btn = digitalRead(PIN_BTN) == LOW;
-  if (btn && !btn_prev && now - btn_t > 50) {
-    static uint8_t last_duty = 0;
-    btn_t = now;
-    if (duty_target) { last_duty = duty_target; motorStopNow(); } else if (last_duty) motorSet(last_duty);
+  // 6. partida automatica (sem botao): com atitude continua por AUTO_START_MS, zera (so na primeira vez),
+  //    liga a compensacao e o N20. Apos perda de atitude, retoma pela mesma regra. O comando s desativa.
+#if AUTO_START
+  static uint32_t stable_t0 = 0; static bool zeroed = false;
+  if (!auto_run || !attFresh()) stable_t0 = now;
+  else if ((fault || !duty_target) && now - stable_t0 >= AUTO_START_MS) {
+    fault = false;
+    if (!zeroed) { zero_deg += base_deg; base_deg = 0; zeroed = true; }
+    comp_on = true; updateServo(); motorSet(AUTO_PWM);
+    stable_t0 = now;
+    Serial.println("# partida automatica: compensacao e motor ligados");
   }
-  btn_prev = btn;
+  if (fault) stable_t0 = fault_ms > stable_t0 ? fault_ms : stable_t0;
+#endif
   if (led_off_ms && now >= led_off_ms) { digitalWrite(PIN_LED, LOW); led_off_ms = 0; }
 }

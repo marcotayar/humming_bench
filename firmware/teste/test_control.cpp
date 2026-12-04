@@ -4,6 +4,9 @@
 #include <cstdio>
 #include <limits>
 #include <vector>
+#ifndef AUTO_START
+#define AUTO_START 0
+#endif
 #include "../bancada/bancada.ino"
 
 static std::vector<uint8_t> frame(float roll, uint8_t sys = 1, uint8_t comp = 1, uint8_t compat = 0) {
@@ -27,7 +30,8 @@ int main() {
   setup();
   stopped();
   assert(pwm_channels[PIN_M_PWM] / 2 != pwm_channels[PIN_SERVO] / 2);
-  assert(pulse_us == 1500 && servo_us_per_deg == 10 && servo_dir == 1);
+  assert(pulse_us == 1500 && servo_us_per_deg == 10 && servo_dir == 1 && !comp_on);
+  command("c1\n");   // compensacao desligada na partida
   command("m100\n"); stopped(); // startup cannot arm
   clock_ms = 1000;
   Serial2.advance_on_read = true;
