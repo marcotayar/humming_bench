@@ -1,0 +1,40 @@
+# M versao=rtos carga_ms=0 atitude_hz=35
+# M periodo_us n=3033 media=20000.0 min=19508 max=20471 dp=38.3
+# M latencia_us n=3083 media=1156.8 min=725 max=1280 dp=17.1
+# M execucao_us n=3083 media=22.7 min=18 max=45 dp=0.9
+# M ensaio_us n=3083 media=1263.3 min=778 max=1312 dp=27.8
+# M rampa_us n=159 media=4000.0 min=3981 max=4019 dp=13.0
+# M deteccao_perda_ms n=1 media=104.0 min=104 max=104 dp=0.0
+# M deadlines_perdidos=0 perdas_atitude=1
+# M log_descartado=0
+# M fim
+# M versao=rtos carga_ms=5 atitude_hz=35
+# M periodo_us n=3033 media=20000.0 min=19542 max=20484 dp=30.3
+# M latencia_us n=3083 media=1151.1 min=22 max=1255 dp=37.3
+# M execucao_us n=3083 media=22.6 min=18 max=45 dp=1.0
+# M ensaio_us n=3083 media=1286.9 min=811 max=1313 dp=20.2
+# M rampa_us n=159 media=4000.0 min=3795 max=4205 dp=40.0
+# M deteccao_perda_ms n=1 media=104.0 min=104 max=104 dp=0.0
+# M deadlines_perdidos=0 perdas_atitude=1
+# M log_descartado=0
+# M fim
+# M versao=rtos carga_ms=10 atitude_hz=35
+# M periodo_us n=3033 media=20000.0 min=19543 max=20466 dp=40.9
+# M latencia_us n=3083 media=1149.4 min=22 max=1281 dp=60.0
+# M execucao_us n=3083 media=22.7 min=18 max=45 dp=0.9
+# M ensaio_us n=3083 media=1286.5 min=834 max=1318 dp=27.5
+# M rampa_us n=159 media=4002.6 min=3981 max=4406 dp=34.6
+# M deteccao_perda_ms n=1 media=104.0 min=104 max=104 dp=0.0
+# M deadlines_perdidos=0 perdas_atitude=1
+# M log_descartado=0
+# M fim
+# M versao=rtos carga_ms=15 atitude_hz=35
+# M periodo_us n=3033 media=20000.0 min=19520 max=20485 dp=39.2
+# M latencia_us n=3083 media=1148.6 min=22 max=1253 dp=64.2
+# M execucao_us n=3083 media=22.7 min=18 max=45 dp=0.9
+# M ensaio_us n=3083 media=1287.1 min=815 max=1322 dp=26.3
+# M rampa_us n=159 media=4002.4 min=3981 max=4377 dp=32.3
+# M deteccao_perda_ms n=1 media=104.0 min=104 max=104 dp=0.0
+# M deadlines_perdidos=0 perdas_atitude=1
+# M log_descartado=0
+# M fim
