@@ -1,0 +1,624 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{textcomp}
+\usepackage[a4paper,top=3cm,left=3cm,right=2cm,bottom=2cm]{geometry}
+\usepackage{setspace}
+\usepackage{indentfirst}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage[font=small,labelsep=period]{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,calc}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\setstretch{1.2}
+\widowpenalty=10000
+\clubpenalty=10000
+\raggedbottom
+\setlength{\parskip}{0.3em}
+\renewcommand{\bibnumfmt}[1]{[#1]}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible, keepspaces=true,
+  breaklines=true, breakatwhitespace=false,
+  numbers=left, numberstyle=\tiny\color{black!50}, numbersep=6pt,
+  frame=lines, framerule=0.4pt, rulecolor=\color{black!40},
+  showstringspaces=false, tabsize=2,
+  commentstyle=\color{black!60}\itshape,
+  keywordstyle=\color{black},
+  aboveskip=0.8em, belowskip=0.8em,
+}
+\lstdefinestyle{apendice}{basicstyle=\ttfamily\scriptsize, numberstyle=\tiny\color{black!50}}
+\renewcommand{\lstlistingname}{Código}
+
+\newcommand{\us}{\,\textmu s}
+\newcommand{\ms}{\,ms}
+\newcommand{\dec}{{,}}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{1cm}
+  {\large Universidade de São Paulo\\ Escola de Engenharia de São Carlos\\ Departamento de Engenharia Mecânica\par}
+  \vspace{0.6cm}
+  {SEM0544 Sistemas Embarcados\par}
+  \vfill
+  {\LARGE Bancada de compensação de inclinação para um mecanismo de asa batente inspirado no beija-flor: comparação entre arquiteturas sequencial e FreeRTOS\par}
+  \vspace{1.2cm}
+  {\large Relatório técnico do projeto final\par}
+  \vfill
+  {Germano Coimbra\\ João Alisson Gonçalves\\ Luis Otávio Magnoni\\ Marco Soprani Tayar\\ Pedro Antônio Rabelo Saraiva\par}
+  \vspace{1cm}
+  {Professor: Prof. Dr. Jaime A. Mosquera Sánchez\par}
+  \vfill
+  {São Carlos, dezembro de 2026\par}
+\end{titlepage}
+
+\setcounter{page}{2}
+\thispagestyle{empty}
+\begin{center}
+  {\large\bfseries Resumo\par}
+\end{center}
+\vspace{0.5em}
+\noindent
+Beija-flores pairam com o corpo inclinado e o plano de batimento das asas próximo da horizontal. Para estudar a manutenção desse plano em um futuro protótipo de asa batente, construímos uma bancada em que uma plataforma é inclinada manualmente em até $\pm 20^\circ$ e um berço, acionado por um servo SG90 através de um paralelogramo, gira no sentido contrário para manter horizontal o plano varrido por uma asa de carbono e Mylar. A asa é batida por um micromotor N20 e um mecanismo de quatro barras com curso de $42^\circ$. A atitude da plataforma é medida por uma Pixhawk 6C Mini e enviada por MAVLink 2 a um ESP32, que calcula o comando do servo, controla a rampa do motor e supervisiona a perda de dados. O mesmo conjunto de funções foi organizado de duas formas: um laço único (\emph{superloop}) e seis tarefas FreeRTOS com prioridades fixas, fixadas no mesmo núcleo. Em ensaio de laço fechado da UART, com mensagens a 50\,Hz e uma carga computacional sintética de 0 a 15\,ms a cada 23\,ms, a versão sequencial perdeu até 47{,}8\,\% dos prazos de 5\,ms entre o envio da mensagem e a atualização do comando, enquanto a versão FreeRTOS não perdeu nenhum, com latência média de 1{,}29\,ms independente da carga. Um modelo simples de bloqueio, em que a mensagem espera o término da carga em andamento, reproduz a fração de prazos perdidos e a latência média do laço único com diferença de no máximo 1{,}3 ponto percentual e 0{,}07\,ms. A bancada operou com a Pixhawk por 122\,s, a 50{,}0\,Hz e sem erros de CRC.
+
+\vspace{1em}
+\noindent Palavras-chave: sistemas de tempo real; FreeRTOS; escalonamento por prioridade fixa; MAVLink; asa batente; beija-flor.
+\clearpage
+
+\begingroup
+\setstretch{1.0}
+\renewcommand{\contentsname}{Sumário}
+\tableofcontents
+\thispagestyle{empty}
+\endgroup
+\clearpage
+
+% =====================================================================
+\section{Introdução e objetivos}
+\label{sec:intro}
+
+O beija-flor é capaz de pairar de forma sustentada. Medições do escoamento por velocimetria de partículas mostraram que, nesse regime, o descenso da asa fornece cerca de 75\,\% da sustentação e o ascenso os 25\,\% restantes \citep{warrick2005}. A cinemática tridimensional do beija-flor-rufo mostra que, ao pairar, o corpo fica inclinado cerca de $50^\circ$ em relação à horizontal, enquanto o plano de batimento fica a apenas $15 \pm 4^\circ$ dela \citep{tobalske2007}. Valores próximos foram medidos em outras espécies: $11{,}7^\circ$ em \emph{Amazilia amazilia} \citep{maeda2017} e $12^\circ$ no beija-flor-de-garganta-rubi \citep{song2014}. Em outras palavras, o pássaro desacopla a orientação do plano de batimento da orientação do corpo, e é o primeiro que define a direção da força aerodinâmica média. A Figura~\ref{fig:beija}(a) ilustra essa situação.
+
+Robôs de asa batente sem cauda dependem do mesmo princípio. O Nano Hummingbird controla a atitude alterando o movimento das próprias asas \citep{keennon2012}; o DelFly Nimble produz os momentos de controle por mudanças bioinspiradas no batimento \citep{karasek2018}; o KUBeetle-S estabiliza a atitude modulando o plano de batimento \citep{phan2020kubeetle}; e o robô beija-flor de dois motores de \citet{tu2020} realizou voo livre estável com asas desacopladas. Em rolagem, o diedro do plano de batimento ainda contribui para a estabilidade passiva sob rajadas laterais \citep{olejnik2022}. A orientação do plano de batimento em relação à gravidade é, portanto, uma grandeza central no projeto desses veículos.
+
+Este trabalho faz parte do desenvolvimento de um protótipo de drone do tipo beija-flor. Antes do voo livre, propusemos uma bancada que isola um único aspecto do problema: manter horizontal o plano de batimento de uma asa quando o ``corpo'', aqui uma plataforma, é inclinado em rolagem. A bancada mede a inclinação da plataforma, calcula a correção e gira o berço que sustenta o mecanismo de batimento no sentido contrário (Figura~\ref{fig:beija}(b) e (c)). O sistema tem uma malha de controle com prazo definido e atividades concorrentes, como o acionamento do motor de batimento, a supervisão de falhas e o registro de dados, o que o torna adequado ao estudo das arquiteturas de software exigidas na disciplina.
+
+\begin{figure}[htb]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/beija_flor_bancada.pdf}
+  \caption{(a) Beija-flor pairando, com o eixo do corpo (tracejado) inclinado e o plano de batimento (linha contínua) próximo da horizontal. Foto: Savannah River Site, domínio público, via Wikimedia Commons. (b) Modelo da bancada com a plataforma inclinada $+20^\circ$ (tracejado) e compensação ligada: o bordo de ataque varre o plano horizontal indicado pela linha contínua. (c) Mesma inclinação com a compensação desligada: o plano de batimento acompanha a plataforma.}
+  \label{fig:beija}
+\end{figure}
+
+Os objetivos do trabalho são:
+\begin{enumerate}
+  \item projetar e montar a bancada, com compensação de rolagem de $\pm 20^\circ$ e batimento simultâneo da asa;
+  \item implementar o firmware em duas arquiteturas com as mesmas funções: uma sequencial, em laço único, e uma concorrente, em FreeRTOS com prioridades fixas;
+  \item definir requisitos temporais quantitativos e medir, com a mesma instrumentação, o comportamento das duas versões sob carga computacional crescente;
+  \item explicar as diferenças observadas com base na teoria de escalonamento de tempo real.
+\end{enumerate}
+
+O restante do relatório está organizado da seguinte forma. A Seção~\ref{sec:sistema} descreve o sistema, seus requisitos e as mudanças em relação à proposta. As Seções~\ref{sec:hw} e~\ref{sec:sw} apresentam as arquiteturas de hardware e de software, e as Seções~\ref{sec:seq} e~\ref{sec:rtos} detalham as duas implementações. A Seção~\ref{sec:com} trata da comunicação. A metodologia experimental, os resultados e a discussão estão nas Seções~\ref{sec:metodo} a~\ref{sec:discussao}, seguidos das conclusões. O código-fonte completo está no Apêndice~\ref{ap:codigo}.
+
+% =====================================================================
+\section{Descrição do sistema}
+\label{sec:sistema}
+
+\subsection{Funcionamento}
+
+O operador inclina manualmente uma plataforma articulada por dobradiças sobre uma chapa de madeira. Sobre a plataforma estão a Pixhawk 6C Mini, o servo SG90 e duas torres com rolamentos que sustentam o berço. O berço carrega o micromotor N20, o mecanismo de quatro barras e a raiz da asa. A Pixhawk estima a atitude da plataforma e a envia ao ESP32 pela mensagem ATTITUDE do MAVLink 2. O ESP32 calcula o ângulo de compensação e o converte em largura de pulso para o servo, que gira o berço através de um paralelogramo. Em paralelo, o ESP32 aciona o N20 com rampa de PWM, verifica se a atitude continua chegando e registra os dados pela USB.
+
+Sendo $\beta$ a rolagem medida da plataforma e $\beta_0$ o valor registrado com a plataforma nivelada, o comando do berço $\gamma$ e a largura de pulso $u$ são
+\begin{equation}
+  \gamma = -\operatorname{sat}_{20^\circ}\!\left(\beta - \beta_0\right), \qquad
+  u = \operatorname{sat}_{[1300,\,1700]\,\text{\textmu s}}\!\left(u_0 + s\,k\,\gamma\right),
+  \label{eq:lei}
+\end{equation}
+em que $u_0 = 1450$\us{} é o pulso de neutro, $k = 10$\us/$^\circ$ é o ganho do servo, $s = \pm 1$ é o sentido de montagem e $\operatorname{sat}$ indica saturação. Os valores de $u_0$, $k$ e $s$ foram determinados com o sistema de captura de movimento OptiTrack (Seção~\ref{sec:calib}). A compensação é em malha aberta em relação ao berço: a Pixhawk está na plataforma e não mede o ângulo final do berço.
+
+\subsection{Entradas, processamento e saídas}
+
+A Tabela~\ref{tab:io} resume as entradas, o processamento e as saídas do sistema.
+
+\begin{table}[ht]
+  \centering
+  \caption{Entradas, processamento e saídas.}
+  \label{tab:io}
+  \small
+  \begin{tabularx}{\textwidth}{@{}lX@{}}
+    \toprule
+    Elemento & Implementação \\
+    \midrule
+    Entrada principal & Mensagem ATTITUDE (MAVLink 2) da Pixhawk 6C Mini pela UART2, solicitada a 50\,Hz \\
+    Entrada auxiliar & Comandos de texto pela USB (calibração, zero, liga e desliga) \\
+    Processamento & Equação~\eqref{eq:lei}; rampa do PWM do N20; supervisão de perda de atitude; partida automática \\
+    Saída 1 & Pulso de 50\,Hz para o SG90, entre 1300 e 1700\us \\
+    Saída 2 & PWM de 20\,kHz para o TB6612FNG, que aciona o N20 (ciclo de trabalho final 160/255) \\
+    Saída 3 & Registro em CSV pela USB: tempo, $\beta$, $\gamma$, $u$, PWM e latência \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Requisitos}
+\label{sec:requisitos}
+
+Os requisitos da Tabela~\ref{tab:req} foram definidos ao longo do projeto. O prazo de 5\ms{} (R2) corresponde a um quarto do período de 20\ms{} das mensagens e garante que o comando calculado seja aplicado no pulso seguinte do servo, também de período 20\ms. O limite de 100\ms{} para a perda de atitude (R4) equivale a cinco mensagens consecutivas perdidas.
+
+\begin{table}[ht]
+  \centering
+  \caption{Requisitos funcionais e temporais e forma de verificação.}
+  \label{tab:req}
+  \small
+  \begin{tabularx}{\textwidth}{@{}lXXl@{}}
+    \toprule
+    & Requisito & Verificação & Seção \\
+    \midrule
+    R1 & Atitude recebida a 50\,Hz & contagem de mensagens por segundo & \ref{sec:res_bancada} \\
+    R2 & Latência do envio da mensagem à atualização do comando do servo $\le 5$\ms & carimbos de tempo com \texttt{micros()} & \ref{sec:res_temporal} \\
+    R3 & Passo da rampa do N20 a cada 4\ms & intervalo entre passos & \ref{sec:res_temporal} \\
+    R4 & Atitude ausente por mais de 100\ms{} desliga o motor & interrupção do gerador por 300\ms & \ref{sec:res_temporal} \\
+    R5 & Compensação de $\pm 20^\circ$ da plataforma & pulso registrado e limites do servo & \ref{sec:res_bancada} \\
+    R6 & Registro sem bloquear o controle & amostras descartadas pela fila & \ref{sec:res_temporal} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Comportamento ideal e comportamento observado}
+
+Idealmente, o plano de batimento permaneceria horizontal para qualquer inclinação da plataforma entre $-20^\circ$ e $+20^\circ$, com atraso desprezível. Na montagem, a compensação cobre o intervalo de $-20^\circ$ a $+15^\circ$ da plataforma. Com $u_0 = 1450$\us{} e $k = 10$\us/$^\circ$, o comando de $-20^\circ$ exigiria 1250\us, abaixo do limite inferior de 1300\us{} imposto para proteger o servo, e por isso o berço só gira $15^\circ$ nesse sentido. O motor de batimento operou simultaneamente com a compensação durante todos os ensaios em bancada. O erro angular do berço em operação, com a plataforma em movimento, não foi medido.
+
+\subsection{Mudanças em relação à proposta}
+
+\begin{itemize}
+  \item \emph{Sensor de atitude.} A proposta previa um MPU-6050 lido por I$^2$C. Adotamos a Pixhawk 6C Mini, que contém duas unidades inerciais (ICM-42688-P e BMI088 ou BMI055, conforme a revisão) \citep{holybro_6cmini} e executa o PX4, cujo filtro de Kalman estendido (EKF2) fornece a atitude já estimada \citep{meier2015,px4_ekf2}. Com isso, o ESP32 não precisa implementar fusão sensorial nem calibração de giroscópio, e a interface passa a ser um protocolo padronizado de telemetria \citep{koubaa2019}.
+  \item \emph{Interface do servo.} O buffer 74HCT125, previsto para elevar o sinal do servo a 5\,V, foi retirado. O SG90 respondeu corretamente ao sinal de 3{,}3\,V do ESP32 em todos os ensaios, mas essa margem não foi caracterizada.
+  \item \emph{Driver do motor.} A ponte H DRV8833 foi substituída por um módulo TB6612FNG disponível no grupo. O TB6612FNG usa transistores LDMOS com resistência típica de 0{,}5\,$\Omega$ e admite PWM de até 100\,kHz \citep{tb6612fng}, o que evita a queda de 1{,}8 a 3{,}2\,V a 1\,A de pontes bipolares como o L298 \citep{l298}, significativa para um motor de 6\,V.
+  \item \emph{Rearme após falha.} O rearme manual por botão foi substituído por retomada automática após 5\,s de atitude contínua. A mudança simplifica a demonstração; o motor continua sendo desligado imediatamente quando a atitude é perdida.
+\end{itemize}
+
+% =====================================================================
+\section{Arquitetura de hardware e diagrama elétrico}
+\label{sec:hw}
+
+\subsection{Estrutura mecânica}
+
+A Figura~\ref{fig:bancada} mostra o modelo da bancada. A plataforma (azul) gira em torno das dobradiças fixadas ao suporte cinza; uma escala graduada e batentes limitam a inclinação a cerca de $\pm 22^\circ$. O berço (laranja) gira em torno de um eixo paralelo às dobradiças, apoiado em dois rolamentos MR63ZZ. O servo está preso à plataforma e se liga ao berço por uma biela (lilás). Todas as peças com geometria própria foram impressas em 3D a partir de um modelo paramétrico em CadQuery, que também verifica folgas e batentes ao longo do curso.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figuras/bancada_geral.png}
+  \caption{Modelo da bancada. Azul: plataforma inclinada pelo operador, com a Pixhawk (caixa escura), o servo e as torres de mancal. Laranja: berço. Verde: disco de manivela, biela e raiz da asa. Lilás: biela de compensação. À esquerda, a placa com o ESP32 e o driver; à direita, a escala de inclinação. A asa aparece nos dois extremos do batimento.}
+  \label{fig:bancada}
+\end{figure}
+
+A compensação usa um paralelogramo: o braço do servo e o braço do berço têm o mesmo raio, 10\,mm, e a biela tem comprimento igual à distância entre os eixos, 40\,mm. Nessa geometria os dois braços permanecem paralelos, e o ângulo do berço em relação à plataforma é igual ao ângulo do braço do servo, o que torna linear a relação entre pulso e ângulo usada na Equação~\eqref{eq:lei}. O conjunto girado pelo servo tem massa estimada de 49\,g e centro de massa 9{,}1\,mm acima do eixo, o que resulta em torque estático de 0{,}016\,kgf$\cdot$cm a $20^\circ$, cerca de 1\,\% do torque de bloqueio de 1{,}8\,kgf$\cdot$cm do SG90 \citep{sg90}. A margem é grande para a carga estática; a carga dinâmica da asa em movimento não foi estimada.
+
+\subsection{Mecanismo de batimento}
+
+O N20 aciona um quatro barras do tipo manivela e balancim, mostrado na Figura~\ref{fig:mecanismo}(a). A distância entre os eixos do motor e da raiz é 30\,mm, a manivela tem 3{,}4\,mm, a biela 31{,}62\,mm e o balancim 10\,mm. Como a soma da menor e da maior barra (35{,}02\,mm) é menor que a soma das outras duas (40\,mm), o mecanismo satisfaz a condição de Grashof e a manivela, sendo a menor barra, dá voltas completas \citep{norton2019}. O balancim, solidário à raiz da asa, oscila entre $67{,}8^\circ$ e $109{,}8^\circ$, um curso de $42^\circ$, com variação aproximadamente senoidal (Figura~\ref{fig:mecanismo}(b)). O ângulo de transmissão varia entre $51{,}7^\circ$ e $91{,}4^\circ$ (Figura~\ref{fig:mecanismo}(c)), acima do mínimo de cerca de $40^\circ$ recomendado para transmissão suave de força \citep{norton2019}. Um disco alternativo, com manivela de 2{,}0\,mm, reduz o curso para $24{,}3^\circ$.
+
+A asa tem 140\,mm da raiz à ponta e corda de 50\,mm, com bordo de ataque e nervuras de vareta de carbono de 0{,}8\,mm e membrana de PET (Mylar). Ela fica em pé: o bordo de ataque varre um plano horizontal e a membrana pende na vertical, como na asa do beija-flor durante o pairar. Mecanismos com motor, redução e transmissão por came ou barras são usados também em bancadas de asas inspiradas no beija-flor \citep{leys2016} e em mecanismos de manivela e balancim para microveículos \citep{conn2007}. A semelhança com o animal é cinemática, não aerodinâmica: o N20 tem 100\,rpm nominais em vazio, ou seja, cerca de 1{,}7\,Hz de batimento, contra 41\,Hz do beija-flor-rufo \citep{tobalske2007}. \citet{conn2007} observaram que a frequência real de um mecanismo semelhante, com a asa instalada, ficou em 5{,}6\,Hz contra 15\,Hz previstos; por isso a frequência da bancada com asa deve ser medida e não inferida da especificação do motor.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.42\textwidth]{figuras/mecanismo.png}\\[-0.3em]
+  {\small (a)}\\[0.6em]
+  \includegraphics[width=0.9\textwidth]{figuras/quatro_barras.pdf}
+  \caption{(a) Berço com o N20, o disco de manivela, a biela, a raiz e a asa. (b) Ângulo de batimento $\phi$, medido a partir da posição média do balancim, em função do ângulo da manivela $\theta$. (c) Ângulo de transmissão $\mu$; a linha tracejada indica $40^\circ$.}
+  \label{fig:mecanismo}
+\end{figure}
+
+\subsection{Eletrônica e diagrama elétrico}
+
+O diagrama elétrico da montagem utilizada está na Figura~\ref{fig:eletrico} e as ligações estão na Tabela~\ref{tab:pinos}. O ESP32 DevKit (WROOM-32) e a Pixhawk são alimentados pela USB do computador. Uma fonte de bancada de 5\,V, limitada a 2\,A, alimenta somente o motor e o servo, e todas as referências de terra são comuns. A ordem de energização adotada é ligar o ESP32 antes da fonte e desligar a fonte antes do ESP32, para que o servo e o driver nunca recebam potência com as saídas do microcontrolador indefinidas; no início do \texttt{setup()} o pino STBY do driver é mantido em nível baixo.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/esquema_ligacoes.png}
+  \caption{Diagrama elétrico da montagem utilizada. Rótulos iguais (+5V, GND) indicam o mesmo nó; todas as referências de terra são comuns.}
+  \label{fig:eletrico}
+\end{figure}
+
+\begin{table}[ht]
+  \centering
+  \caption{Ligações do ESP32.}
+  \label{tab:pinos}
+  \small
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Sinal & Pino do ESP32 & Destino \\
+    \midrule
+    UART2 RX e TX, 460\,800\,Bd, 3{,}3\,V & GPIO26 e GPIO25 & TELEM1 da Pixhawk (TX e RX) \\
+    PWM de 50\,Hz, 16 bits & GPIO13 & sinal do SG90 \\
+    PWM de 20\,kHz, 8 bits & GPIO17 & PWMA do TB6612FNG \\
+    Sentido & GPIO18 e GPIO5 & AIN1 e AIN2 \\
+    Habilitação & GPIO21 & STBY \\
+    Instrumentação & GPIO32 e GPIO33 & pontos de medida para analisador lógico \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+A porta TELEM1 da Pixhawk opera em 3{,}3\,V e é ligada diretamente à UART2, sem conversor de nível. O PWM do motor usa 20\,kHz, acima da faixa audível. O pulso do servo é gerado pelo periférico LEDC com 16 bits de resolução a 50\,Hz, o que dá passo de $20\,000/65\,536 \approx 0{,}31$\us, bem abaixo da banda morta de 10\us{} do SG90 \citep{sg90}. Os pinos GPIO32 e GPIO33 sobem enquanto a mensagem é processada e quando o comando é aplicado, permitindo conferir a temporização com um analisador lógico. A montagem não tem chave de emergência dedicada, e a corrente de bloqueio do motor e do servo não foi ensaiada.
+
+% =====================================================================
+\section{Arquitetura de software}
+\label{sec:sw}
+
+As duas versões são compiladas a partir do mesmo arquivo, \texttt{bancada\_rt.ino}, e são selecionadas pela macro \texttt{USE\_RTOS}. As funções do sistema são idênticas nas duas: \texttt{serviceAttitude()} lê a UART, decodifica a mensagem e atualiza o servo; \texttt{supervise()} verifica a idade da última atitude e controla a partida automática; \texttt{rampStep()} avança o PWM do motor em uma unidade; \texttt{streamRequest()} mede a taxa de mensagens e, se necessário, pede novamente a transmissão; \texttt{serviceConsole()} trata os comandos da USB; e \texttt{burnLoad()} ocupa a CPU por um tempo configurável, simulando trabalho não crítico. O que muda entre as versões é quem chama cada função e quando (Figura~\ref{fig:fluxo}).
+
+Mesmo a versão sequencial roda sobre o FreeRTOS do núcleo Arduino-ESP32, no qual \texttt{loop()} é executado por uma tarefa no núcleo 1 \citep{arduino_esp32_kconfig}. A diferença está na organização da aplicação: na versão sequencial todas as funções estão serializadas nessa única tarefa, e na concorrente cada função recebe uma tarefa própria, com prioridade e ativação definidas.
+
+\begin{figure}[t]
+  \centering
+  \tikzset{
+    box/.style={draw, rectangle, minimum width=3.6cm, minimum height=0.62cm, align=center, font=\footnotesize},
+    task/.style={draw, rectangle, rounded corners=2pt, minimum width=2.8cm, minimum height=0.9cm, align=center, font=\footnotesize},
+    per/.style={draw, rectangle, dashed, minimum width=2.3cm, minimum height=0.7cm, align=center, font=\footnotesize},
+    arr/.style={-{Stealth[length=2mm]}, thin},
+    lab/.style={font=\scriptsize, midway, fill=white, inner sep=1pt},
+  }
+  \begin{subfigure}[t]{0.29\textwidth}
+    \centering
+    \begin{tikzpicture}[node distance=0.32cm]
+      \node[box, rounded corners=6pt] (s) {\texttt{setup()}};
+      \node[box, below=of s] (a) {ler UART e atualizar servo};
+      \node[box, below=of a] (b) {a cada 10\ms: supervisão};
+      \node[box, below=of b] (c) {a cada 4\ms: passo da rampa};
+      \node[box, below=of c] (d) {a cada 1\,s: taxa e pedido};
+      \node[box, below=of d] (e) {ler console USB};
+      \node[box, below=of e] (f) {a cada 23\ms: carga};
+      \draw[arr] (s) -- (a);
+      \foreach \x/\y in {a/b, b/c, c/d, d/e, e/f} \draw[arr] (\x) -- (\y);
+      \draw[arr] (f.west) -- ++(-0.35,0) |- (a.west);
+    \end{tikzpicture}
+    \caption{}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.69\textwidth}
+    \centering
+    \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}
+      \node[per]  (uart)  at (0,0)       {UART2\\(Pixhawk)};
+      \node[per]  (usb)   at (0,-2.25)   {USB\\(computador)};
+      \node[per]  (servo) at (3.3,1.5)   {PWM do servo};
+      \node[task] (att)   at (3.3,0)     {Atitude e servo\\P4, notificação};
+      \node[task] (log)   at (3.3,-1.5)  {Log\\P1, fila};
+      \node[task] (con)   at (3.3,-3.0)  {Console e pedido\\P2, 10\ms};
+      \node[task] (sup)   at (6.6,0)     {Supervisão\\P5, 10\ms};
+      \node[task] (ramp)  at (6.6,-1.5)  {Rampa do N20\\P3, 4\ms};
+      \node[task] (load)  at (6.6,-3.0)  {Carga sintética\\P1, 23\ms};
+      \node[per]  (motor) at (6.6,1.5)   {PWM do N20};
+      \draw[arr] (uart) -- node[lab, above]{aviso} (att);
+      \draw[arr] (att) -- (servo);
+      \draw[arr] (att) -- node[lab, right]{fila de 32} (log);
+      \draw[arr] (log.west) -- (usb.north east);
+      \draw[arr] (usb.south east) -- node[lab, below left]{comandos} (con.west);
+      \draw[arr] (con.south) -- ++(0,-0.45) -| node[lab, pos=0.75, left]{pedido de taxa} ($(uart.west)+(-0.35,0)$) -- (uart.west);
+      \draw[arr] (sup) -- node[lab, left]{alvo do PWM} (ramp);
+      \draw[arr] (ramp.east) -- ++(0.45,0) |- (motor.east);
+    \end{tikzpicture}}
+    \caption{}
+  \end{subfigure}
+  \caption{Organização das duas versões. (a) Versão sequencial: todas as funções em série na tarefa de \texttt{loop()}, com despacho por tempo decorrido. (b) Versão FreeRTOS: seis tarefas no núcleo 1, com prioridade (P) e ativação indicadas. Caixas tracejadas são periféricos; setas indicam fluxo de dados ou eventos. As tarefas de atitude, supervisão, rampa e console também leem e escrevem o estado compartilhado, protegido por um mutex com herança de prioridade.}
+  \label{fig:fluxo}
+\end{figure}
+
+% =====================================================================
+\section{Implementação sequencial}
+\label{sec:seq}
+
+A versão sequencial segue o modelo de executivo cíclico, em que as atividades são executadas em uma ordem fixa dentro de um laço \citep{baker1989}. Em vez de uma tabela de quadros temporais, o laço verifica o tempo decorrido desde a última execução de cada função periódica (Código~\ref{lst:seq}). A leitura da UART é feita a cada passagem do laço, de modo que, sem carga, a mensagem é atendida em poucos microssegundos.
+
+\begin{lstlisting}[language=C++, caption={Laço da versão sequencial (\texttt{bancada\_rt.ino}).}, label=lst:seq]
+void loop() {
+  static uint32_t t_sup = 0, t_ramp = 0, t_req = 0, t_load = 0;
+  serviceAttitude();
+  if (millis() - t_sup  >= SUPERV_MS)      { t_sup  = millis(); supervise(); }
+  if (millis() - t_ramp >= RAMP_MS)        { t_ramp = millis(); rampStep(); }
+  if (millis() - t_req  >= 1000)           { t_req  = millis(); streamRequest(); }
+  serviceConsole();
+  if (millis() - t_load >= LOAD_PERIOD_MS) { t_load = millis(); burnLoad(); }
+}
+\end{lstlisting}
+
+A limitação estrutural dessa organização é que nenhuma função pode ser interrompida por outra. O tempo de resposta de uma mensagem é limitado pela soma dos tempos de execução de todas as funções do laço, e não apenas pelo tempo da função que a trata. Enquanto \texttt{burnLoad()} executa, a UART não é lida, e uma mensagem que chega nesse intervalo espera o fim da carga (Figura~\ref{fig:linha}). Na versão sequencial a impressão da amostra em CSV também ocorre dentro de \texttt{serviceAttitude()} e pode bloquear o laço se o buffer de transmissão da USB encher. Essas limitações não são defeitos da implementação, mas propriedades do modelo: um executivo cíclico só cumpre os prazos se a soma dos tempos de execução couber na folga de cada atividade \citep{baker1989,kopetz2011}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/linha_tempo.pdf}
+  \caption{Linha do tempo ilustrativa com carga de 15\ms{} a cada 23\ms{} (blocos cinza) e mensagens a cada 20\ms{} (setas). O traço horizontal vai da chegada da mensagem até a atualização do comando, e a linha pontilhada marca o prazo de 5\ms. Na versão sequencial, as mensagens que terminam de chegar durante a carga esperam o seu fim; na versão FreeRTOS, a tarefa de atitude interrompe a carga.}
+  \label{fig:linha}
+\end{figure}
+
+% =====================================================================
+\section{Implementação concorrente e estratégia de tempo real}
+\label{sec:rtos}
+
+\subsection{Tarefas, períodos, prazos e prioridades}
+
+A versão concorrente usa o FreeRTOS \citep{barry2016} na distribuição da ESP-IDF, uma variante com suporte a multiprocessamento simétrico em que cada tarefa pode ser fixada a um núcleo por \texttt{xTaskCreatePinnedToCore()} \citep{espidf_freertos_smp}. As seis tarefas da Tabela~\ref{tab:tarefas} foram fixadas no núcleo 1, o mesmo em que roda o laço da versão sequencial. Assim, a comparação não se beneficia do segundo núcleo, e a diferença de desempenho decorre apenas da forma de escalonar. Nos ensaios, o núcleo 0 executa o gerador de mensagens (Seção~\ref{sec:ensaio}).
+
+\begin{table}[ht]
+  \centering
+  \caption{Tarefas da versão FreeRTOS. $T$: período ou intervalo típico de ativação; $D$: prazo relativo; P: prioridade (maior número, maior prioridade).}
+  \label{tab:tarefas}
+  \small
+  \begin{tabularx}{\textwidth}{@{}lXlll@{}}
+    \toprule
+    Tarefa & Ativação & $T$ & $D$ & P \\
+    \midrule
+    Supervisão e partida & periódica, \texttt{vTaskDelayUntil} & 10\ms & 10\ms & 5 \\
+    Atitude e servo & notificação da UART (espera máxima de 20\ms) & $\approx 20$\ms & 5\ms & 4 \\
+    Rampa do N20 & periódica, \texttt{vTaskDelayUntil} & 4\ms & 4\ms & 3 \\
+    Console e pedido de taxa & periódica, \texttt{vTaskDelay} & 10\ms & sem prazo & 2 \\
+    Log & mensagem na fila de 32 amostras & $\approx 20$\ms & sem prazo & 1 \\
+    Carga sintética & periódica, \texttt{vTaskDelayUntil} & 23\ms & sem prazo & 1 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+A atribuição de prioridades parte dos resultados clássicos de escalonamento por prioridade fixa. Para tarefas periódicas independentes com prazo igual ao período, a atribuição pela taxa (\emph{rate monotonic}) é ótima entre as de prioridade fixa \citep{liu1973}; quando o prazo é menor que o período, a ordem por prazo (\emph{deadline monotonic}) é a ótima \citep{leung1982}. Seguimos essa ordem entre as tarefas com prazo, com uma exceção deliberada: a supervisão recebeu a maior prioridade, embora tenha o maior prazo, porque é a função de segurança que desliga o motor quando a atitude é perdida. Como as tarefas de maior prioridade têm tempos de execução de dezenas de microssegundos, a inversão em relação à ordem por prazo não compromete os prazos das demais. A análise de tempo de resposta formaliza esse argumento \citep{joseph1986,audsley1993}: o tempo de resposta $R_i$ da tarefa $i$ é o menor ponto fixo de
+\begin{equation}
+  R_i = C_i + B_i + \sum_{j \in hp(i)} \left\lceil \frac{R_i}{T_j} \right\rceil C_j ,
+  \label{eq:rta}
+\end{equation}
+em que $C_i$ é o tempo de execução no pior caso, $B_i$ o bloqueio por tarefas de menor prioridade e $hp(i)$ o conjunto de tarefas de maior prioridade. Para a tarefa de atitude, $hp(i)$ contém apenas a supervisão; a carga, a rampa, o console e o log não entram na soma, por maior que seja a sua duração. O tempo de execução observado do tratamento da mensagem foi de no máximo 45\us{} (Seção~\ref{sec:res_temporal}). O termo $B_i$ vem do mutex, discutido a seguir, e fica limitado à maior seção crítica de uma tarefa de menor prioridade, que no código não contém laços de espera nem escrita em periféricos lentos. Na versão sequencial, ao contrário, o equivalente de $B_i$ inclui a duração inteira da carga.
+
+As tarefas periódicas usam \texttt{vTaskDelayUntil()}, que calcula o próximo despertar a partir do instante de despertar anterior e não do fim da execução, garantindo frequência constante sem acúmulo de deriva \citep{freertos_delayuntil}. A tarefa de console usa \texttt{vTaskDelay()}, pois não tem requisito de período.
+
+\subsection{Comunicação e sincronização entre tarefas}
+
+Três mecanismos foram usados, cada um escolhido para um tipo de interação.
+
+\emph{Notificação direta.} A chamada de retorno da UART, executada pela tarefa de eventos do driver, apenas registra o instante de chegada e notifica a tarefa de atitude com \texttt{xTaskNotifyGive()} (Código~\ref{lst:rtos}). A notificação direta substitui um semáforo binário com menor uso de memória e desbloqueio cerca de 45\,\% mais rápido, segundo a documentação do FreeRTOS \citep{freertos_notifications}. A espera de 20\ms{} em \texttt{ulTaskNotifyTake()} garante que a tarefa volte a verificar a UART mesmo se um aviso se perder.
+
+\emph{Fila.} A tarefa de atitude envia cada amostra à tarefa de log por uma fila de 32 posições, com tempo de espera zero. Se a fila estiver cheia, a amostra é descartada e contada, e o controle nunca espera pela USB. A escrita lenta em texto fica na tarefa de menor prioridade.
+
+\emph{Mutex com herança de prioridade.} O estado compartilhado (ângulos, pulso, PWM, falha, métricas) é acessado por todas as tarefas. Ele é protegido por um mutex do FreeRTOS, que, ao contrário do semáforo binário, implementa herança de prioridade \citep{freertos_mutexes}. Se a tarefa de rampa (P3) estiver com o mutex quando a de atitude (P4) precisar dele, a rampa herda a prioridade 4 até liberá-lo, e uma tarefa intermediária não pode prolongar a espera. Esse é o problema de inversão de prioridade descrito e resolvido por \citet{sha1990}. As seções críticas são curtas e não chamam funções bloqueantes.
+
+\begin{lstlisting}[language=C++, caption={Ativação da tarefa de atitude e envio ao log (trechos de \texttt{bancada\_rt.ino}).}, label=lst:rtos]
+static void onUart() {                       // chamada de retorno da UART
+  if (!Serial2.available()) return;
+  if (!rx_pending) { rx_t_us = micros(); rx_pending = true; }
+  if (att_task) xTaskNotifyGive(att_task);   // acorda a tarefa de atitude
+}
+static void taskAttitude(void *) {
+  for (;;) { ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(20)); serviceAttitude(); }
+}
+// em serviceAttitude(), depois de atualizar o servo, fora do mutex:
+if (xQueueSend(log_q, &s, 0) != pdTRUE) log_drops++;   // nunca bloqueia
+\end{lstlisting}
+
+% =====================================================================
+\section{Comunicação}
+\label{sec:com}
+
+A Tabela~\ref{tab:enlaces} resume os enlaces. A Pixhawk transmite a mensagem ATTITUDE (identificador 30), que contém o tempo desde a inicialização em milissegundos, os ângulos de rolagem, arfagem e guinada em radianos e as três velocidades angulares \citep{mavlink_common}. No MAVLink 2, cada quadro sem assinatura tem 10 bytes de cabeçalho e 2 de CRC \citep{mavlink_serialization}; com os 28 bytes de dados da ATTITUDE, o quadro tem 40 bytes e leva 0{,}87\ms{} para ser transmitido a 460\,800\,Bd com 10 bits por byte. A 50\,Hz, o enlace ocupa cerca de 4\,\% da capacidade.
+
+\begin{table}[ht]
+  \centering
+  \caption{Enlaces de comunicação.}
+  \label{tab:enlaces}
+  \small
+  \begin{tabularx}{\textwidth}{@{}p{4.6cm}Xp{3.2cm}@{}}
+    \toprule
+    Enlace & Conteúdo & Periodicidade \\
+    \midrule
+    Pixhawk $\to$ ESP32 (UART2, MAVLink 2) & ATTITUDE: rolagem usada no controle & 50\,Hz \\
+    ESP32 $\to$ Pixhawk (UART2, MAVLink 2) & COMMAND\_LONG com o comando 511 (SET\_MESSAGE\_INTERVAL) & a cada 1\,s, se a taxa $< 40$\,Hz \\
+    ESP32 $\leftrightarrow$ computador (USB, 115\,200\,Bd) & comandos, estado e registro CSV & uma linha por mensagem \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+O ESP32 não depende da configuração prévia da Pixhawk: a cada segundo, a tarefa de console mede quantas mensagens chegaram e, se a taxa estiver abaixo de 80\,\% da nominal, envia o comando SET\_MESSAGE\_INTERVAL pedindo ATTITUDE a cada 20\ms{} \citep{mavlink_common}. O decodificador, escrito para este projeto em \texttt{mavlink\_min.h}, aceita apenas quadros MAVLink 2 da mensagem 30 vindos do sistema 1, componente 1, completa com zeros a carga útil truncada pelo protocolo e confere o CRC-16/MCRF4XX calculado sobre o cabeçalho e os dados, acrescido do byte CRC\_EXTRA da mensagem (39 para a ATTITUDE), que detecta divergências de definição entre emissor e receptor \citep{mavlink_serialization,koubaa2019}. Quadros com CRC inválido são descartados e contados. Assinaturas não são verificadas, o que é aceitável para um enlace com fio dentro da bancada. Antes da integração, o decodificador foi testado no computador contra a biblioteca \texttt{pymavlink}: aceitou as 400 mensagens válidas e rejeitou os 40 quadros com CRC corrompido.
+
+A UART do ESP32 tem FIFO de hardware de 128 bytes \citep{esp32trm}; o driver transfere os dados para um buffer circular em memória, configurado com 2048 bytes, suficiente para 51 quadros. A leitura é limitada a 1024 bytes por chamada, para que uma rajada não monopolize a tarefa. A perda de comunicação é tratada pela supervisão: sem atitude válida por mais de 100\ms, o PWM do motor é zerado imediatamente e o servo mantém o último pulso. Valores de rolagem não finitos ou fora de $[-\pi, \pi]$ também param o motor.
+
+% =====================================================================
+\section{Metodologia experimental}
+\label{sec:metodo}
+
+\subsection{Calibração do servo com o OptiTrack}
+\label{sec:calib}
+
+O neutro $u_0$, o ganho $k$ e o sentido $s$ da Equação~\eqref{eq:lei} foram determinados com o sistema de captura de movimento OptiTrack do laboratório, com marcadores fixados na plataforma e no berço em suportes previstos no modelo CAD. Com o motor parado, o neutro, o ganho e o sentido foram ajustados pelos comandos \texttt{n}, \texttt{g} e \texttt{d}, tomando como referência o ângulo do berço medido pelo OptiTrack, e os valores foram gravados na memória não volátil do ESP32 pelo comando \texttt{w}. Os valores resultantes, $u_0 = 1450$\us{} e $k = 10$\us/$^\circ$, são carregados na inicialização pelas duas versões do firmware. Os registros brutos dessa calibração não fazem parte do repositório, e por isso a incerteza da calibração não é quantificada neste relatório.
+
+\subsection{Ensaio temporal em laço fechado da UART}
+\label{sec:ensaio}
+
+Para comparar as duas versões sob condições idênticas e repetíveis, as mensagens foram geradas no próprio ESP32. Um temporizador de alta resolução (\texttt{esp\_timer}), cuja tarefa roda no núcleo 0, monta a cada 20\ms{} um quadro ATTITUDE válido, com rolagem senoidal de $\pm 5^\circ$ e período de 2\,s, e o transmite pela UART2 com o modo de laço fechado interno habilitado. O campo de tempo do quadro carrega um número de sequência, o que permite associar cada comando à mensagem que o originou. A Pixhawk fica desconectada e a fonte dos atuadores, desligada.
+
+A carga sintética ocupa a CPU por $C \in \{0, 5, 10, 15\}$\ms{} a cada 23\ms. O período de 23\ms{} foi escolhido primo em relação ao de 20\ms{} das mensagens, de modo que a fase entre chegada e carga percorre todos os valores ao longo do ensaio, em vez de se repetir em poucos pontos. Para cada versão e cada carga, o script \texttt{medir.py} zera as métricas, aguarda 60\,s (cerca de 3080 mensagens), interrompe o gerador por 300\ms{} para medir a detecção de perda e lê as estatísticas calculadas no próprio ESP32 com o algoritmo de Welford.
+
+As métricas são definidas a seguir; todas usam \texttt{micros()}, com resolução de 1\us.
+\begin{itemize}
+  \item Latência de comando: $L = t_{\text{cmd}} - t_{\text{env}} - t_{\text{tx}}$, em que $t_{\text{env}}$ é o instante de envio do quadro pelo gerador, $t_{\text{cmd}}$ o instante em que o novo pulso é escrito no periférico e $t_{\text{tx}} = 0{,}87$\ms{} o tempo de transmissão do quadro, descontado para que $L$ represente o tempo dentro do ESP32.
+  \item Prazo perdido: $L > D = 5$\ms, ou mensagem processada quando um quadro mais novo já tinha sido enviado.
+  \item Variação do período: desvio-padrão $\sigma_T$ do intervalo entre mensagens processadas.
+  \item Tempo de execução: intervalo entre a decodificação do quadro e a escrita do pulso.
+  \item Intervalo da rampa: tempo entre passos consecutivos do PWM do motor, durante a subida até 160.
+  \item Detecção de perda: idade da última atitude quando a supervisão desliga o motor.
+\end{itemize}
+
+O ensaio mede o caminho de software dentro do ESP32. Não inclui o atraso interno da Pixhawk, que depende do PX4, nem a resposta mecânica do servo.
+
+\subsection{Ensaio funcional em bancada}
+
+O funcionamento com a Pixhawk foi verificado em 4 de dezembro de 2026, com atuadores ligados: o firmware partiu sozinho após 5\,s de atitude estável, ligou a compensação e o motor, e o operador inclinou a plataforma nos dois sentidos durante 122\,s. Esse registro foi feito com a primeira versão do firmware (\texttt{firmware/bancada}), também organizada em laço único e com a mesma lei de controle; a versão FreeRTOS foi a usada na demonstração. O registro verifica o funcionamento e a comunicação, mas não mede o erro de compensação, que exigiria a referência externa durante a operação.
+
+% =====================================================================
+\section{Resultados}
+\label{sec:resultados}
+
+\subsection{Comparação temporal entre as versões}
+\label{sec:res_temporal}
+
+A Tabela~\ref{tab:resultados} e a Figura~\ref{fig:resultados} apresentam os resultados. Sem carga, as duas versões são equivalentes: latência média de 1{,}28\ms{} na sequencial e 1{,}26\ms{} na FreeRTOS, nenhum prazo perdido e variação do período de cerca de 40\us. Com carga, a versão sequencial degrada de forma proporcional a $C$: com 15\ms, a latência média sobe para 6{,}24\ms, a máxima para 15{,}9\ms{} e 47{,}8\,\% das mensagens perdem o prazo. A versão FreeRTOS mantém latência média de 1{,}29\ms, máxima de 1{,}32\ms{} e nenhum prazo perdido em todas as cargas.
+
+\begin{table}[ht]
+  \centering
+  \caption{Resultados do ensaio em laço fechado da UART: 60\,s e 3083 mensagens por condição. Latência de comando $L$, prazos perdidos, desvio-padrão do período $\sigma_T$ e maior intervalo entre passos da rampa (nominal 4\ms).}
+  \label{tab:resultados}
+  \small
+  \begin{tabular}{@{}cl rr rr r r@{}}
+    \toprule
+    & & \multicolumn{2}{c}{$L$ (ms)} & \multicolumn{2}{c}{Prazos perdidos} & & Rampa \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}
+    $C$ (ms) & Versão & média & máx. & n & \% & $\sigma_T$ (ms) & máx. (ms) \\
+    \midrule
+    \multirow{2}{*}{0}  & Sequencial & 1,28 & 1,36  & 0    & 0,0  & 0,04 & 4,02 \\
+                        & FreeRTOS   & 1,26 & 1,31  & 0    & 0,0  & 0,04 & 4,02 \\
+    \midrule
+    \multirow{2}{*}{5}  & Sequencial & 1,85 & 5,90  & 134  & 4,3  & 1,72 & 8,46 \\
+                        & FreeRTOS   & 1,29 & 1,31  & 0    & 0,0  & 0,03 & 4,21 \\
+    \midrule
+    \multirow{2}{*}{10} & Sequencial & 3,50 & 10,90 & 805  & 26,1 & 3,59 & 15,51 \\
+                        & FreeRTOS   & 1,29 & 1,32  & 0    & 0,0  & 0,04 & 4,41 \\
+    \midrule
+    \multirow{2}{*}{15} & Sequencial & 6,24 & 15,90 & 1474 & 47,8 & 5,42 & 20,46 \\
+                        & FreeRTOS   & 1,29 & 1,32  & 0    & 0,0  & 0,04 & 4,38 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/resultados.pdf}
+  \caption{Efeito da carga $C$. (a) Fração de prazos perdidos. (b) Latência de comando média (círculos e quadrados) e máxima (triângulos); a linha horizontal é o prazo de 5\ms. (c) Desvio-padrão do período entre mensagens processadas. Símbolos cheios: versão sequencial; vazios: FreeRTOS. As curvas tracejadas são o modelo de bloqueio das Equações~\eqref{eq:miss} e~\eqref{eq:media}; a pontilhada em (b) é o limite $L_0 + C$.}
+  \label{fig:resultados}
+\end{figure}
+
+O mesmo padrão aparece na rampa do motor. Na versão sequencial, o intervalo entre passos chegou a 20{,}5\ms{} com a maior carga, cinco vezes o nominal. Na versão FreeRTOS, o maior intervalo foi de 4{,}41\ms. O tempo de execução do tratamento da mensagem foi de 31 a 33\us{} em média na sequencial e 22{,}7\us{} na FreeRTOS, com máximo de 55\us{} e 45\us, respectivamente, e não variou com a carga. A detecção de perda de atitude ocorreu em 104\ms{} em todas as cargas na versão FreeRTOS e entre 107 e 112\ms{} na sequencial, compatível com um limiar de 100\ms{} verificado a cada 10\ms; na versão sequencial a própria verificação pode ser atrasada pela carga. A fila de log não descartou nenhuma amostra.
+
+\subsection{Funcionamento em bancada}
+\label{sec:res_bancada}
+
+O registro em bancada contém 6112 amostras em 122{,}2\,s, com intervalo médio de 20{,}0\ms{} entre mensagens, ou seja, 50{,}0\,Hz, e nenhum quadro com CRC inválido (Figura~\ref{fig:registro}). A partida automática ocorreu 5{,}1\,s após o início, e daí em diante o motor operou no PWM final de 160 sem nenhuma parada por falha. A inclinação medida variou de $-21{,}3^\circ$ a $+32{,}5^\circ$; o valor positivo excede o batente da plataforma, o que indica que em alguns trechos o conjunto inteiro foi inclinado. Acima de $+15^\circ$, o pulso permaneceu no limite de 1300\us{} em 672 amostras (11\,\%), o que corresponde ao limite de curso descrito na Seção~\ref{sec:sistema}. O tempo entre a recepção do quadro e o cálculo do comando foi de 18\us{} em média e 46\us{} no máximo.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figuras/registro_bancada.pdf}
+  \caption{Registro em bancada com a Pixhawk. (a) Inclinação da plataforma $\beta$ e comando do berço $\gamma$. (b) Pulso do servo; as linhas tracejadas são os limites de 1300 e 1700\us. A linha pontilhada marca a partida automática.}
+  \label{fig:registro}
+\end{figure}
+
+% =====================================================================
+\section{Discussão}
+\label{sec:discussao}
+
+\subsection{Um modelo de bloqueio explica a versão sequencial}
+
+A degradação da versão sequencial pode ser prevista quantitativamente. Seja $L_0 = 1{,}28$\ms{} a latência sem carga e $C$ a duração da carga, que se repete com período $T_c = 23$\ms. Como os períodos de 20 e 23\ms{} são primos entre si, o instante de chegada de uma mensagem é uniformemente distribuído em relação à fase da carga. Se a mensagem chega fora da carga, a latência é $L_0$; se chega com a carga em andamento e um tempo restante $r$, a latência é aproximadamente $L_0 + r$, com $r$ uniforme entre 0 e $C$. A mensagem perde o prazo quando $r > D - L_0$, e portanto a fração de prazos perdidos e a latência média são
+\begin{align}
+  P_{\text{perda}} &= \frac{\max\!\left(0,\; C - (D - L_0)\right)}{T_c}, \label{eq:miss}\\
+  \bar{L} &= L_0 + \frac{C^2}{2\,T_c}. \label{eq:media}
+\end{align}
+
+A Tabela~\ref{tab:modelo} compara o modelo com as medições. A diferença é de no máximo 1{,}3 ponto percentual na fração de prazos perdidos e de 0{,}07\ms{} na latência média. A latência máxima medida ficou cerca de 0{,}4\ms{} abaixo do limite $L_0 + C$, provavelmente porque parte do caminho de recepção que compõe $L_0$ transcorre durante a própria carga. A concordância mostra que a perda de prazos na versão sequencial é explicada por um único mecanismo, o bloqueio da leitura da UART durante a carga, e não por sobrecarga da CPU: com $C = 15$\ms, a utilização da carga é de 65\,\%, e a versão FreeRTOS, com a mesma utilização no mesmo núcleo, cumpriu todos os prazos.
+
+\begin{table}[ht]
+  \centering
+  \caption{Modelo de bloqueio comparado às medições da versão sequencial.}
+  \label{tab:modelo}
+  \small
+  \begin{tabular}{@{}c rr rr@{}}
+    \toprule
+    & \multicolumn{2}{c}{Prazos perdidos (\%)} & \multicolumn{2}{c}{$\bar{L}$ (ms)} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+    $C$ (ms) & medido & Eq.~\eqref{eq:miss} & medido & Eq.~\eqref{eq:media} \\
+    \midrule
+    5  & 4,3  & 5,6  & 1,85 & 1,82 \\
+    10 & 26,1 & 27,3 & 3,50 & 3,45 \\
+    15 & 47,8 & 49,0 & 6,24 & 6,17 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Na versão FreeRTOS, a carga tem prioridade 1 e a tarefa de atitude, prioridade 4. Quando a notificação chega, o escalonador interrompe a carga e executa a tarefa de atitude, e a carga não entra na Equação~\eqref{eq:rta} para essa tarefa. É por isso que a latência média ficou entre 1{,}26 e 1{,}29\ms{} e a máxima entre 1{,}31 e 1{,}32\ms{} em todas as cargas. O resultado ilustra o ponto central da teoria de tempo real: o que garante o prazo não é a velocidade do processador, mas a previsibilidade do escalonamento \citep{stankovic1988,buttazzo2011}. O mesmo processador, executando o mesmo código, cumpre ou não o requisito R2 conforme a organização das tarefas.
+
+A comparação também mostra o custo da versão concorrente. Sem carga, a latência média da FreeRTOS (1{,}26\ms) foi 0{,}02\ms{} menor que a da sequencial, e o tempo de execução também foi menor, de modo que a troca de contexto e a notificação não acrescentaram atraso mensurável. Os cerca de 1{,}2\ms{} de latência comuns às duas versões vêm do caminho de recepção do núcleo Arduino-ESP32, que passa pelo driver da UART e pela tarefa de eventos antes de chegar à aplicação. Esse caminho não foi decomposto e é o principal candidato a redução se o prazo for apertado.
+
+Na rampa, a versão FreeRTOS apresentou intervalo máximo de 4{,}41\ms, ou seja, um passo atrasou 0{,}41\ms{} em relação ao nominal. A origem desse desvio não foi isolada; como o PWM varia uma unidade por passo, o efeito sobre a aceleração do motor é desprezível. Na versão sequencial, o atraso de até 16{,}5\ms{} por passo prolonga a rampa sem comprometer a segurança, mas mostra que nenhuma função periódica do laço tem período garantido.
+
+\subsection{Limitações das medições}
+
+Duas métricas internas apresentaram comportamento que não reflete o desempenho do sistema, e por isso não foram usadas na comparação. A primeira é a latência medida a partir do aviso da UART: na versão sequencial ela registrou máximo de cerca de 21{,}2\ms{} em todas as cargas, inclusive sem carga, enquanto a latência de comando máxima foi de 1{,}36\ms. O valor é próximo de um período das mensagens somado à latência normal, o que sugere que, em alguns casos, o laço lê o quadro antes de o aviso ser tratado e o instante registrado é usado na mensagem seguinte. A segunda é o contador de taxa, que indicou 35 a 38\,Hz ao final dos ensaios, embora o número de mensagens corresponda a 50\,Hz. A leitura é feita logo após a interrupção de 300\ms{} do gerador, e uma janela de 1\,s que contenha essa interrupção recebe cerca de 35 mensagens.
+
+As demais limitações são de escopo. O ensaio temporal não inclui a Pixhawk nem a resposta do servo, e a carga sintética representa trabalho não crítico genérico, não uma tarefa real do sistema. Os tempos de execução são máximos observados, não limites garantidos por análise. O registro em bancada foi feito com a primeira versão do firmware e verifica funcionamento, não precisão. Por fim, o erro angular do berço em operação não foi medido; a calibração com o OptiTrack garante a relação entre pulso e ângulo em regime, mas não o comportamento dinâmico durante a inclinação.
+
+\subsection{Relação com o beija-flor}
+
+A bancada reproduz a função de manter o plano de batimento horizontal com o corpo inclinado, mas não a escala nem a forma de fazê-lo. O beija-flor-rufo pairando bate as asas a cerca de 41\,Hz \citep{tobalske2007}, com amplitude da ordem de $110^\circ$ \citep{song2014,maeda2017}, e ajusta o plano de batimento pela cinemática do ombro e pela deformação da asa \citep{maeda2017}; a bancada bate a cerca de 1{,}7\,Hz, com $42^\circ$, e corrige o plano girando rigidamente todo o mecanismo em um único eixo. Nos robôs sem cauda, a mesma função é obtida modulando o próprio batimento \citep{keennon2012,karasek2018,phan2020kubeetle}. Para um protótipo em voo, o requisito de latência também mudaria de natureza: a 41\,Hz, um ciclo de batimento dura 24\ms, da mesma ordem do período de 20\ms{} das mensagens usadas aqui.
+
+% =====================================================================
+\section{Conclusões}
+
+Construímos uma bancada que mantém horizontal o plano de batimento de uma asa quando a plataforma que a sustenta é inclinada, com o batimento da asa ocorrendo ao mesmo tempo. A Pixhawk fornece a atitude por MAVLink 2 a 50\,Hz, sem erros de CRC no ensaio em bancada, e o ESP32 compensa inclinações de $-20^\circ$ a $+15^\circ$ da plataforma, limite imposto pela calibração do servo.
+
+A comparação entre as arquiteturas mostrou que, com as mesmas funções, o mesmo núcleo e a mesma instrumentação, a versão FreeRTOS manteve a latência de comando em 1{,}3\ms{} e não perdeu nenhum prazo com até 65\,\% de utilização por trabalho não crítico, enquanto o laço único perdeu até 47{,}8\,\% dos prazos. Um modelo de bloqueio com dois parâmetros medidos reproduz os resultados do laço único, o que confirma que a diferença decorre da ausência de preempção e não da capacidade do processador. Sem carga, as duas versões foram equivalentes, e a versão concorrente não acrescentou atraso mensurável.
+
+Como próximos passos, propomos medir com o OptiTrack o erro do berço durante a inclinação, medir a latência no caminho completo com a Pixhawk e o servo, centralizar o curso do servo para obter $\pm 20^\circ$ simétricos e medir a frequência real de batimento com a asa instalada.
+
+% =====================================================================
+\clearpage
+\renewcommand{\refname}{Referências}
+\begin{thebibliography}{99}
+\addcontentsline{toc}{section}{Referências}
+\input{referencias.tex}
+\end{thebibliography}
+
+% =====================================================================
+\clearpage
+\addtocontents{toc}{\protect\setcounter{tocdepth}{1}}
+\appendix
+\section{Código-fonte}
+\label{ap:codigo}
+
+Este apêndice contém o código-fonte necessário para reproduzir o firmware, os testes e as medições. O modelo CAD paramétrico, as verificações mecânicas e os scripts de figuras estão no repositório do projeto, \url{https://github.com/marcotayar/humming_bench}. Para compilar o firmware:
+\begin{verbatim}
+arduino-cli compile --fqbn esp32:esp32:esp32 firmware/bancada_rt
+arduino-cli compile --fqbn esp32:esp32:esp32 --build-property \
+  "compiler.cpp.extra_flags=-DUSE_RTOS=0" firmware/bancada_rt
+\end{verbatim}
+
+\subsection{\texttt{firmware/bancada\_rt/bancada\_rt.ino}}
+Firmware da demonstração, com as versões sequencial (\texttt{USE\_RTOS 0}) e FreeRTOS (\texttt{USE\_RTOS 1}).
+\lstinputlisting[language=C++, style=apendice]{../firmware/bancada_rt/bancada_rt.ino}
+
+\subsection{\texttt{firmware/bancada\_rt/mavlink\_min.h}}
+Decodificador MAVLink 2 mínimo, idêntico nas duas pastas de firmware.
+\lstinputlisting[language=C++, style=apendice]{../firmware/bancada_rt/mavlink_min.h}
+
+\subsection{\texttt{firmware/bancada\_rt/medir.py}}
+Script que executa o ensaio temporal.
+\lstinputlisting[language=Python, style=apendice]{../firmware/bancada_rt/medir.py}
+
+\subsection{\texttt{firmware/bancada/bancada.ino}}
+Primeira versão do firmware, em laço único, usada no ensaio funcional em bancada.
+\lstinputlisting[language=C++, style=apendice]{../firmware/bancada/bancada.ino}
+
+\subsection{Testes no computador}
+\lstinputlisting[language=C++, style=apendice, title={\texttt{firmware/teste/test\_control.cpp}}]{../firmware/teste/test_control.cpp}
+\lstinputlisting[language=C++, style=apendice, title={\texttt{firmware/teste/test\_mavlink.cpp}}]{../firmware/teste/test_mavlink.cpp}
+\lstinputlisting[language=Python, style=apendice, title={\texttt{firmware/teste/run\_teste.py}}]{../firmware/teste/run_teste.py}
+\lstinputlisting[language=C++, style=apendice, title={\texttt{firmware/teste/host/Arduino.h}}]{../firmware/teste/host/Arduino.h}
+\lstinputlisting[language=C++, style=apendice, title={\texttt{firmware/teste/host/Preferences.h}}]{../firmware/teste/host/Preferences.h}
+
+\end{document}

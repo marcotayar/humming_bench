@@ -4,31 +4,39 @@ Projeto eletromecânico para a disciplina **SEM0544 · Sistemas Embarcados**. O 
 
 A bancada mede quanto o plano de batimento de uma asa se afasta da horizontal quando a base é inclinada manualmente em até ±20°. A **Pixhawk 6C Mini** mede a inclinação da base, o **ESP32** calcula a compensação e o **SG90** gira o berço no sentido contrário por um paralelogramo. Um **N20** de 100 RPM aciona o quatro barras da asa sobre o próprio berço. A asa fica em pé: o bordo de ataque varre um plano horizontal de 42° e a membrana de Mylar pende na vertical.
 
-**Estado (04/12/2026): montada e funcionando em bancada.** A compensação com o SG90 e o N20 operam juntos, com a Pixhawk. O erro angular do berço ainda não foi medido com referência externa, a retenção axial continua pendente e o curso de compensação é assimétrico (−15° a +20°).
+**Estado (04/12/2026): montada e funcionando em bancada.** A compensação com o SG90 e o N20 operam juntos, com a Pixhawk. O neutro e o ganho do servo foram calibrados com o OptiTrack; o erro angular do berço em operação ainda não foi medido, a retenção axial continua pendente e o curso de compensação é assimétrico (−15° a +20°).
 
 ## Entrega final
 
-- [Relatório técnico](Relatorio_SEM0544.pdf), com o código-fonte nos apêndices
+- [Relatório técnico](Relatorio_SEM0544.pdf), com o código-fonte nos apêndices (fonte LaTeX em [`relatorio/`](relatorio))
 - [Slides em PDF](<Sistemas Embarcados _ Bancada de asa batente — entrega final.pdf>)
 - [Diagrama elétrico da montagem](eletrica/esquema_ligacoes.png)
 
-**Montagem usada:** TB6612FNG; Pixhawk em GPIO26 (RX) e GPIO25 (TX) a 460.800 baud; SG90 direto no GPIO13, sem 74HCT125; N20 em GPIO17, 18, 5 e 21; fonte de 5 V / 2 A para motor e servo; GND comum. **Ligar o ESP32 antes da fonte e desligar a fonte antes do ESP32.** O firmware liga a compensação e o N20 sozinho, após 5 s de atitude estável.
+**Montagem usada:** TB6612FNG; Pixhawk em GPIO26 (RX) e GPIO25 (TX) a 460.800 baud; SG90 direto no GPIO13, sem 74HCT125; N20 em GPIO17, 18, 5 e 21; fonte de 5 V / 2 A para motor e servo; GND comum. **Ligar o ESP32 antes da fonte e desligar a fonte antes do ESP32.** A demonstração roda a versão FreeRTOS (`firmware/bancada_rt`, `USE_RTOS 1`), que liga a compensação e o N20 sozinha, após 5 s de atitude estável.
 
 **Sequencial × FreeRTOS** (ensaio em loopback, carga de 15 ms a cada 23 ms, prazo de 5 ms): o superloop perdeu 47,8 % dos prazos e o FreeRTOS, nenhum. Medidas em [`firmware/bancada_rt/`](firmware/bancada_rt).
+
+## A bancada e o beija-flor
+
+Na prancha [`vistas/6_beija_flor.png`](vistas/6_beija_flor.png), cada referência real fica à esquerda e o modelo da bancada, à direita. São quatro comparações: o beija-flor pairando com o corpo inclinado e o plano de batimento horizontal, ao lado da base a +20° com a compensação ligada e desligada; o esqueleto da asa, ao lado da asa de carbono e Mylar; o mecanismo de asa batente de Leys et al. (2016), ao lado do N20 com o quatro barras; e o Nano Hummingbird, ao lado da bancada inteira. Cada comparação diz o que é semelhante e o que é diferente, e uma tabela compara frequência e amplitude do batimento. As fontes e licenças das imagens estão em [`vistas/referencias/CREDITOS.md`](vistas/referencias/CREDITOS.md).
+
+![Comparação com o beija-flor](vistas/6_beija_flor.png)
+
+Renders sem anotações em [`vistas/renders/`](vistas/renders): perspectiva da bancada, mecanismo de batimento, compensação com a base a +20° e vista frontal da asa.
 
 ## Arquivos principais
 
 | Caminho | O que é |
 |---|---|
 | [`bancada_3d.html`](bancada_3d.html) | Visualizador 3D interativo (abre offline com duplo clique): controles de inclinação da base, compensação, manivela e vista explodida |
-| [`vistas/`](vistas) | Cinco pranchas PNG: visão geral, compensação a ±20°, três vistas em escala com cotas, mecanismo e vista explodida |
+| [`vistas/`](vistas) | Seis pranchas PNG: visão geral, compensação a ±20°, três vistas em escala com cotas, mecanismo, vista explodida e comparação com o beija-flor; renders sem anotações em `vistas/renders/` |
 | [`lista_de_compras.md`](lista_de_compras.md) | Lista de compras mecânica e tabela de impressão 3D geradas a partir do modelo |
 | [`out/bancada.step`](out/bancada.step) | Montagem 3D completa em STEP |
 | [`out/stl/`](out/stl) | 16 arquivos STL já orientados para a mesa da impressora (incluindo o disco de raio 2,0 mm e o cupom de tolerâncias) |
 | [`out/relatorio.json`](out/relatorio.json) | Relatório das verificações automáticas: cinemática, folgas mínimas, batentes, massa e centro de massa |
 | [`eletrica/esquema_ligacoes.png`](eletrica/esquema_ligacoes.png), [`eletrica/ligacoes.md`](eletrica/ligacoes.md) | O PNG mostra a montagem final. O `ligacoes.md` descreve o projeto anterior (pinos, 74HCT125, baud) e está desatualizado |
-| [`firmware/bancada/`](firmware/bancada) | Firmware do ESP32 (`bancada.ino` e `mavlink_min.h`): MAVLink 2 a 50 Hz, compensação, rampa do N20, supervisão de 100 ms, calibração gravada na flash e registro CSV |
-| [`firmware/bancada_rt/`](firmware/bancada_rt) | Versões sequencial e FreeRTOS com instrumentação (`USE_RTOS`), script de medição, resultados e log do ensaio em bancada |
+| [`firmware/bancada/`](firmware/bancada) | Primeiro firmware do ESP32, um superloop validado em bancada (`bancada.ino` e `mavlink_min.h`): MAVLink 2 a 50 Hz, compensação, rampa do N20, supervisão de 100 ms, calibração gravada na flash e registro CSV |
+| [`firmware/bancada_rt/`](firmware/bancada_rt) | Firmware da demonstração: versões sequencial e FreeRTOS com instrumentação (`USE_RTOS`), script de medição, resultados e log do ensaio em bancada |
 | [`firmware/teste/`](firmware/teste) | Regressões do controle com adaptadores de I/O para os dois drivers e teste do parser MAVLink contra `pymavlink`; não substituem ensaio de hardware |
 | [`cad/`](cad) | Modelo paramétrico em CadQuery (`bancada.py`), verificações e exportação (`build.py`), gerador do visualizador (`make_viewer.py`) e das pranchas (`render.py`) |
 | [`sim/sim.py`](sim/sim.py) | Simulação preliminar do quatro barras e da resposta do servo |
@@ -88,4 +96,8 @@ Levantadas no modelo antes da montagem; não foram reavaliadas uma a uma na peç
 .venv/bin/python firmware/teste/run_teste.py
 arduino-cli compile --fqbn esp32:esp32:esp32 --warnings all firmware/bancada
 arduino-cli compile --fqbn esp32:esp32:esp32 --warnings all firmware/bancada_rt
+
+# relatório: figuras a partir dos dados e do modelo, depois o PDF (pdflatex com babel em português)
+.venv/bin/python relatorio/figuras.py
+cd relatorio && latexmk -pdf relatorio.tex && cp relatorio.pdf ../Relatorio_SEM0544.pdf
 ```

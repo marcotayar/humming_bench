@@ -1,6 +1,6 @@
 """Gera as pranchas PNG em ../vistas a partir do visualizador (Chrome headless) + cotas em matplotlib.
 As vistas ortograficas saem em escala: as cotas sao desenhadas nas coordenadas reais do modelo (mm)."""
-import json, math, os, subprocess, tempfile
+import json, math, os, shutil, subprocess, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlencode
 import numpy as np
@@ -8,14 +8,17 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Arc
+from matplotlib.transforms import Bbox
 import bancada as b
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HTML = os.path.normpath(os.path.join(HERE, "..", "bancada_3d.html"))
 OUT = os.path.normpath(os.path.join(HERE, "..", "vistas"))
+REF = os.path.join(OUT, "referencias")          # fotos/figuras de terceiros: fontes e licencas em CREDITOS.md
+RENDERS = os.path.join(OUT, "renders")         # renders limpos, sem anotacoes
 REP = json.load(open(os.path.join(HERE, "..", "out", "relatorio.json")))
 TMP = tempfile.mkdtemp(prefix="bancada_")
-os.makedirs(OUT, exist_ok=True)
+os.makedirs(RENDERS, exist_ok=True)
 INK = "#1c2430"
 
 
@@ -78,7 +81,13 @@ XTIP = XC - b.WING_SPAN
 PL = b.PLATE
 kin = REP["cinematica"]
 half = kin["curso"] / 2
-
+B20 = math.radians(20)
+ZLE20 = HZ + XC * math.sin(B20) + b.ZC * math.cos(B20) + b.LE_Z    # bordo de ataque com a base a +20° e berço compensado
+ASA = {"membrana", "varetas", "raiz_asa", "pino_raiz", "rolamentos_raiz", "parafuso_grampo"}
+MEC = ASA | {"berco", "biela", "cubo_flangeado", "disco_manivela", "n20", "n20_eixo", "parafusos_disco", "parafusos_tampa",
+             "pino_balancim", "pino_manivela", "tampa_motor"}
+PARTS = [p["nome"] for p in json.load(open(os.path.join(HERE, "..", "out", "modelo.json")))["parts"]]
+only = lambda keep: ",".join(p for p in PARTS if p not in keep)
 jobs = dict(
     geral=lambda: shot("geral", 1800, 1150, cam="300,-320,260,5,0,66", fov=26, labels="geral", ghost=1, labsize=16),
     fm20=lambda: ortho("fm20", "front", (-5, 0, 70), 300, 1200, 760, beta=-20, comp=1),
@@ -93,6 +102,12 @@ jobs = dict(
                           hide="membrana,varetas,pixhawk,espuma_pixhawk"),
     expl=lambda: shot("expl", 1800, 1400, cam="300,-319,300,30,4,104", fov=24, labels="expl", axes=0, explode=1, labsize=16,
                       hide="pixhawk,espuma_pixhawk,escala,chapa,suporte_dobradica,dobradica_fixa_1,dobradica_fixa_2,batente_base"),
+    hover=lambda: ortho("hover", "front", (-25, 0, 88), 300, 1400, 1000, beta=20, comp=1, ghost=1, axes=0, hide="placa_ilhada,componentes"),
+    hoveroff=lambda: ortho("hoveroff", "front", (-25, 0, 88), 300, 1400, 1000, beta=20, comp=0, ghost=1, axes=0,
+                           hide="placa_ilhada,componentes"),
+    asa=lambda: ortho("asa", "front", (-22, 0, 104), 170, 1600, 1000, axes=0, hide=only(ASA)),
+    mecref=lambda: shot("mecref", 1400, 1000, cam="150,230,170,10,5,96", fov=26, axes=0, psi=60, hide=only(MEC)),
+    hero=lambda: shot("hero", 1600, 1100, cam="-150,-330,260,-20,0,78", fov=28, ghost=1, axes=0),
 )
 with ThreadPoolExecutor(6) as ex:
     R = dict(zip(jobs, ex.map(lambda f: f(), jobs.values())))
@@ -233,3 +248,129 @@ fig = plt.figure(figsize=(16.4, 13.3))
 ax = fig.add_axes([0, 0, 1, 0.955]); ax.imshow(plt.imread(R["expl"])); ax.axis("off")
 fig.text(0.5, 0.972, "5 · Vista explodida do berço: ordem de montagem", ha="center", fontsize=17, fontweight="bold", color=INK)
 save(fig, "5_explodida.png")
+
+# ------------------------------------------------------------------ 6. comparacao com o beija-flor
+GREY, RED, GREEN = "#5b6b7a", "#c0392b", "#1e8449"
+FH, STEP = 30.8, 6.75
+fig = plt.figure(figsize=(16.4, FH))
+fig.text(0.5, 1 - 0.45 / FH, "6 · A bancada e o beija-flor: referência real à esquerda, modelo da bancada à direita",
+         ha="center", va="center", fontsize=18, fontweight="bold", color=INK)
+
+
+def box(top, h, x0=0.02, w=0.96):
+    """Eixos posicionados em polegadas a partir do topo da figura."""
+    return fig.add_axes([x0, 1 - (top + h) / FH, w, h / FH])
+
+
+def picture(ax, path, credit=None):
+    ax.imshow(plt.imread(path)); ax.axis("off")
+    if credit:
+        ax.text(0.0, -0.015, credit, transform=ax.transAxes, fontsize=9, color=GREY, va="top")
+
+
+def row(top, n, title, same, diff):
+    fig.text(0.02, 1 - top / FH, f"{n} · {title}", fontsize=15, fontweight="bold", color=INK, va="top")
+    fig.text(0.02, 1 - (top + 5.45) / FH, f"Semelhança: {same}\nDiferença: {diff}", fontsize=11.5, color=INK, va="top",
+             linespacing=1.45, bbox=dict(fc="#f4f6f8", ec="#9aa6b2", pad=6))
+
+
+def ortho_ax(ax, img_ext, xlim, ylim):
+    p, ext = img_ext
+    ax.imshow(plt.imread(p), extent=ext, interpolation="antialiased")
+    ax.set_xlim(*xlim); ax.set_ylim(*ylim); ax.set_aspect("equal"); ax.axis("off")
+
+
+# 6.1 pairar
+top = 1.0
+row(top, "6.1", "Pairar: o corpo inclina, o plano de batimento continua horizontal",
+    "o beija-flor pairando inclina o corpo e bate a asa num plano quase horizontal; na bancada a plataforma inclina +20°\n"
+    "e o SG90 devolve o berço ao nível, de modo que o bordo de ataque continua varrendo um plano horizontal.",
+    "o pássaro ajusta o plano com o corpo inteiro e a cinemática da asa; a bancada compensa um só eixo (roll da base) com um\n"
+    "grau de liberdade, e o curso real de compensação é de −15° a +20°.")
+ax = box(top + 0.45, 4.6, 0.02, 0.37); pairar = [ax]
+picture(ax, os.path.join(REF, "beija_flor_pairando.jpg"), "Beija-flor pairando. Savannah River Site, domínio público (Wikimedia Commons).")
+ax.plot([120, 520], [522, 178], color=RED, lw=2, ls="--")
+ax.plot([330, 830], [316, 316], color=GREEN, lw=2.2, ls="--")
+ax.text(40, 330, "eixo do corpo\n≈40° na foto", color=RED, fontsize=11, fontweight="bold", va="bottom")
+ax.text(830, 304, "plano de batimento\n≈ horizontal", color=GREEN, fontsize=11, fontweight="bold", ha="right", va="bottom")
+for x0, k, t, comp in ((0.405, "hover", "Base +20°, compensação ligada", True), (0.705, "hoveroff", "Base +20°, compensação desligada", False)):
+    ax = box(top + 0.45, 4.6, x0, 0.285); pairar.append(ax)
+    ortho_ax(ax, R[k], (-112, 118), (-12, 168))
+    ax.set_title(t, fontsize=12, color=INK, pad=4)
+    ax.plot([0, 118], [HZ, HZ + 118 * math.tan(B20)], color=RED, lw=2, ls="--")
+    ax.plot([-112, 118], [ZLE20, ZLE20], color=GREEN, lw=2.2, ls="--")
+    ax.text(62, HZ + 62 * math.tan(B20) - 26, "plataforma +20°", color=RED, fontsize=11, fontweight="bold", rotation=20, ha="center",
+            bbox=dict(fc="white", ec="none", pad=1, alpha=0.85))
+    ax.text(-108, ZLE20 + 4, "horizontal" if comp else "horizontal (asa fica 20° fora dela)", color=GREEN, fontsize=11, fontweight="bold")
+
+# 6.2 asa
+top += STEP
+row(top, "6.2", "Asa: parte rígida no bordo de ataque, superfície flexível atrás, um eixo na raiz",
+    "no beija-flor os ossos correm junto ao bordo de ataque e a asa gira quase toda a partir do ombro (braço curto, mão longa);\n"
+    f"na bancada a vareta de carbono Ø0,8 é o bordo de ataque, nervuras diagonais seguram a membrana e a raiz gira num só pino Ø3.",
+    "a asa do beija-flor torce e muda de forma ativamente a cada batida (penas, punho); a membrana de Mylar só deforma\n"
+    f"passivamente, e a asa da bancada ({b.WING_SPAN:.0f} × {b.WING_CHORD:.0f} mm) é maior e muito mais lenta.")
+ax = box(top + 0.45, 4.6, 0.02, 0.47)
+picture(ax, os.path.join(REF, "asa_trochilidae_esqueleto.png"),
+        "Esqueleto da asa de um troquilídeo (beija-flor). Retired electrician, CC0 (Wikimedia Commons).")
+ax.annotate("ombro = raiz da asa", xy=(1900, 230), xytext=(1500, 640), fontsize=11, color=RED, fontweight="bold",
+            arrowprops=dict(arrowstyle="-|>", color=RED, lw=1.2))
+ax = box(top + 0.45, 4.6, 0.51, 0.47)
+ortho_ax(ax, R["asa"], (-103, 59), (64, 140))
+ZLE0 = HZ + b.ZC + b.LE_Z
+note(ax, (-40, ZLE0), (-100, ZLE0 + 8), "vareta de carbono Ø0,8 = bordo de ataque")
+note(ax, (-35, ZLE0 - 30), (-100, ZLE0 - 58), "membrana PET/Mylar entre nervuras")
+note(ax, (XC, ZLE0 - 25), (8, 72), "raiz: pino Ø3 em 2 × MR63ZZ", color=RED)
+
+# 6.3 acionamento
+top += STEP
+row(top, "6.3", "Acionamento: micromotor com redução → mecanismo → raiz da asa, numa bancada de ensaio",
+    "o mecanismo de Leys et al. (2016), feito para imitar o beija-flor, usa um motor DC com engrenagens (A), uma came de batimento (D)\n"
+    "e cabos que giram a roda da asa (C); a asa é de varetas e filme transparente. Aqui: N20 de 100 RPM → manivela 3,4 → biela 31,62 → balancim 10.",
+    "came e cabos × quatro barras; eles medem força com célula de carga (F) a 25–40 Hz, a bancada mede a atitude do berço e bate a\n"
+    f"≤1,7 Hz (100 RPM), com curso de {kin['curso']:.0f}° ({kin['curso_disco_r2']:.0f}° com o disco de raio 2,0).")
+ax = box(top + 0.45, 4.6, 0.02, 0.33)
+picture(ax, os.path.join(REF, "leys2016_fig5.jpg"), "Leys, Reynaerts e Vandepitte, Biology Open 5 (2016), fig. 5. CC BY 3.0.")
+ax = box(top + 0.45, 4.6, 0.37, 0.61)
+ax.imshow(plt.imread(R["mecref"])[120:960, 150:1150]); ax.axis("off")
+
+# 6.4 robo completo
+top += STEP
+row(top, "6.4", "Robô beija-flor real: Nano Hummingbird (AeroVironment / DARPA, 2011)",
+    "asas de membrana com varetas de carbono, batidas por motor elétrico através de um mecanismo, e controle de atitude\n"
+    "para manter o batimento útil; na bancada a Pixhawk mede a inclinação e o ESP32 corrige com o SG90.",
+    "o Nano Hummingbird voa livre com duas asas e controla a atitude torcendo as asas; a bancada é fixa, tem uma asa\n"
+    "e serve para medir a compensação de roll, não para gerar sustentação.")
+ax = box(top + 0.45, 4.6, 0.02, 0.33)
+picture(ax, os.path.join(REF, "nano_hummingbird.jpg"), "Nano Hummingbird. DARPA, domínio público (Wikimedia Commons).")
+ax = box(top + 0.45, 4.6, 0.37, 0.61)
+ax.imshow(plt.imread(R["hero"])[40:1080, 120:1530]); ax.axis("off")
+
+# 6.5 numeros
+top += STEP
+fig.text(0.02, 1 - top / FH, "6.5 · Ordem de grandeza", fontsize=15, fontweight="bold", color=INK, va="top")
+ax = box(top + 0.4, 1.55, 0.02, 0.96); ax.axis("off")
+cells = [["Frequência de batimento", "≈ 41 Hz", "≤ 1,7 Hz (N20 de 100 RPM)"],
+         ["Amplitude do batimento", "≈ 110°", f"{kin['curso']:.0f}° (disco r = 3,4) ou {kin['curso_disco_r2']:.0f}° (r = 2,0)"],
+         ["Plano de batimento", "levemente inclinado para a frente", "horizontal, mantido pelo berço com a base inclinada"],
+         ["Acionamento", "músculos peitorais", "N20 + quatro barras; SG90 + paralelogramo para a compensação"]]
+t = ax.table(cellText=cells, colLabels=["", "Beija-flor-rufo pairando*", "Bancada"], loc="upper center", cellLoc="left",
+             colWidths=[0.22, 0.3, 0.48])
+t.auto_set_font_size(False); t.set_fontsize(11.5); t.scale(1, 1.75)
+for (r_, c_), cell in t.get_celld().items():
+    cell.set_edgecolor("#9aa6b2")
+    if r_ == 0 or c_ == 0:
+        cell.set_text_props(fontweight="bold", color=INK); cell.set_facecolor("#f4f6f8")
+fig.text(0.02, 1 - (top + 2.15) / FH,
+         "* Tobalske et al. (2007): 41 ± 1 Hz; amplitude de 109 a 126° ao pairar. Valores da bancada: modelo nominal e N20 sem carga.\n"
+         "Fontes e licenças das imagens: vistas/referencias/CREDITOS.md.", fontsize=10, color=GREY, va="top")
+fig.canvas.draw()                                  # 6.1 sozinho, para o slide da apresentacao
+bb = Bbox.union([a.get_tightbbox() for a in pairar]).transformed(fig.dpi_scale_trans.inverted()).padded(0.05)
+fig.savefig(os.path.join(OUT, "6_beija_flor_pairar.png"), dpi=150, bbox_inches=bb, facecolor="white")
+save(fig, "6_beija_flor.png")
+
+# renders limpos
+for k, name in (("hero", "bancada_perspectiva"), ("mecref", "mecanismo_batimento"), ("hover", "compensacao_base_+20"),
+                ("asa", "asa_vista_frontal")):
+    src = R[k] if isinstance(R[k], str) else R[k][0]
+    shutil.copy(src, os.path.join(RENDERS, name + ".png")); print(os.path.join(RENDERS, name + ".png"))
